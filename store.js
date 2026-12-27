@@ -2,6 +2,7 @@ import { join, startDrag, moved, fixedMove, acceptable, assign } from "./joined"
 import { inside } from "./vectors";
 import { get, set, del, keys } from "idb-keyval";
 import { render, trace, snap } from "./map";
+import { autoSaveToDownloads } from "./backup";
 import {
   arc,
   at,
@@ -29,6 +30,8 @@ export const S = {
   traceTol: Number.isFinite(Number(localStorage.traceTol)) && localStorage.traceTol != null
     ? Number(localStorage.traceTol)
     : 1.5,
+  cal: [],
+  geoPts: [],
   step: 0.1,
 };
 export const colors = ["#007e70", "#c84d22", "#3659ce", "#8b3cb2", "#b62960"];
@@ -111,10 +114,19 @@ export async function open(item, page = 1, file) {
     view: null,
     active: null,
     cal: [],
+    geoPts: [],
     cut: [],
     preview: null,
   });
   save();
+}
+export async function renameProject(item, newName) {
+  const clean = newName.trim();
+  if (!clean) return;
+  item.name = clean;
+  S.list = S.list.map((x) => (x.id === item.id ? { ...x, name: clean } : x));
+  await set("library", S.list);
+  paint();
 }
 export async function remove(item) {
   if (!confirm("Delete this map and all measurements?")) return;
@@ -124,8 +136,13 @@ export async function remove(item) {
 
   for (const k of await keys()) if (k.startsWith(item.id + ":")) await del(k);
 }
+let autoSaveTimer;
 export function save() {
   set(S.key, S.d).catch(() => msg("Save failed. Check free space."));
+  clearTimeout(autoSaveTimer);
+  autoSaveTimer = setTimeout(() => {
+    autoSaveToDownloads();
+  }, 1500);
   paint();
 }
 export function change(fn) {
@@ -148,6 +165,7 @@ export function reset() {
   Object.assign(S, {
     mode: "draw",
     cal: [],
+    geoPts: [],
     cut: [],
     preview: null,
     active: null,
@@ -220,6 +238,13 @@ export function tap(q) {
   if (S.mode === "cal") {
     S.cal.push(S.net && S.d.snap ? S.net.snap(q, 12 / S.view.z) : q);
     if (S.cal.length === 2) show("Calibrate");
+    paint();
+    return;
+  }
+  if (S.mode === "geo") {
+    if (!S.geoPts) S.geoPts = [];
+    S.geoPts.push(S.net && S.d.snap ? S.net.snap(q, 12 / S.view.z) : q);
+    if (S.geoPts.length === 2) show("Georeference");
     paint();
     return;
   }

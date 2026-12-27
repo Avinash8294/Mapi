@@ -1,5 +1,5 @@
 import { withoutVertex, assign } from "./joined";
-import React, { useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
   S,
@@ -10,6 +10,7 @@ import {
   run,
   init,
   open,
+  renameProject,
   remove,
   reset,
   change,
@@ -35,6 +36,15 @@ import {
 } from "./store";
 import { area, dist, split, at, simple } from "./geo";
 import { simplifyClosed } from "./vectors";
+import { haversineFt } from "./georef";
+import { parseKmz, applyKmzGeo } from "./kmz";
+import {
+  exportAllData,
+  importAllData,
+  shareProjectOriginal,
+  shareProjectKmz,
+} from "./backup";
+import SatellitePicker from "./picker";
 import { fit, draw, bind } from "./canvas";
 import { Icon } from "./icons";
 import "./style.css";
@@ -75,17 +85,72 @@ window.goBack = () => {
   return true;
 };
 function dismiss() {
-  if (S.panel === "Calibrate" || S.panel === "Check trace") reset();
+  if (
+    S.panel === "Calibrate" ||
+    S.panel === "Check trace" ||
+    S.panel === "Georeference"
+  )
+    reset();
   else show("");
 }
 function Library() {
+  const [appSettings, setAppSettings] = useState(false);
+  const [shareItem, setShareItem] = useState(null);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [searchQ, setSearchQ] = useState("");
+  const filtered = searchQ.trim()
+    ? S.list.filter((i) =>
+        i.name.toLowerCase().includes(searchQ.trim().toLowerCase()),
+      )
+    : S.list;
   return (
     <main>
       <header>
-        <i>Ｍ</i>
-        <strong>Medh</strong>
+        <i>Ｂ</i>
+        <strong>Bhurekha</strong>
         <small>● Offline</small>
+        <B
+          c={"icon-btn lib-settings-btn " + (searchOpen ? "search-on" : "")}
+          title="Search projects"
+          on={() => {
+            setSearchOpen((v) => {
+              if (v) setSearchQ("");
+              return !v;
+            });
+          }}
+        >
+          {Icon.search}
+          <span className="sr-only">Search</span>
+        </B>
+        <B
+          c="icon-btn lib-settings-btn"
+          title="App settings"
+          on={() => setAppSettings(true)}
+        >
+          {Icon.settings}
+          <span className="sr-only">App settings</span>
+        </B>
       </header>
+      {searchOpen && (
+        <div className="lib-search-wrap">
+          <input
+            type="text"
+            autoFocus
+            value={searchQ}
+            onChange={(e) => setSearchQ(e.target.value)}
+            placeholder="Search saved projects…"
+          />
+          {searchQ && (
+            <button
+              type="button"
+              className="lib-search-clear"
+              onClick={() => setSearchQ("")}
+            >
+              {Icon.close}
+            </button>
+          )}
+        </div>
+      )}
       <section>
         <div className="hero">
           <div className="drawing">
@@ -118,32 +183,92 @@ function Library() {
           </div>
           <small>FIELD MEASUREMENTS</small>
           <h1>My maps</h1>
-          <label className="import">
-            ＋ Import map
-            <input
-              hidden
-              type="file"
-              accept="application/pdf,image/png,image/jpeg,.pdf,.jpg,.jpeg,.png"
-              onChange={(e) => {
-                let file = e.target.files[0];
-                e.target.value = "";
-                if (file)
-                  run(() => open({ name: file.name, id: uid() }, 1, file));
-              }}
-            />
-          </label>
+          <div className="import-actions">
+            <label className="import">
+              ＋ Import map
+              <input
+                hidden
+                type="file"
+                accept="application/pdf,image/png,image/jpeg,.pdf,.jpg,.jpeg,.png"
+                onChange={(e) => {
+                  let file = e.target.files[0];
+                  e.target.value = "";
+                  if (file)
+                    run(() => open({ name: file.name, id: uid() }, 1, file));
+                }}
+              />
+            </label>
+            <label className="import import-kmz">
+              {Icon.globe}
+              <span>Import KMZ</span>
+              <input
+                hidden
+                type="file"
+                accept=".kmz,application/vnd.google-earth.kmz"
+                onChange={(e) => {
+                  let file = e.target.files[0];
+                  e.target.value = "";
+                  if (file)
+                    run(async () => {
+                      const { file: mapFile, overlay } = await parseKmz(file);
+                      await open(
+                        { name: mapFile.name, id: uid() },
+                        1,
+                        mapFile,
+                      );
+                      if (applyKmzGeo(S.d, S.cv, overlay)) {
+                        save();
+                        msg("KMZ imported & georeferenced");
+                      } else {
+                        msg("KMZ map opened (no GroundOverlay bounds found)");
+                      }
+                    });
+                }}
+              />
+            </label>
+          </div>
         </div>
-        <p>PDF · PNG · JPG</p>
+        <p>PDF · PNG · JPG · KMZ</p>
         <h3>
-          Saved projects <small>{S.list.length}</small>
+          Saved projects <small>{filtered.length}</small>
         </h3>
-        {S.list.map((i) => (
+        {filtered.map((i) => (
           <article key={i.id}>
             <B c="grow file" on={() => run(() => open(i))}>
               <em>{i.name.split(".").pop().toUpperCase()}</em>
               {i.name}
             </B>
-            <B on={() => run(() => remove(i))}>Delete</B>
+            <div className="proj-actions">
+              <B
+                c="icon-btn proj-btn"
+                title="Rename"
+                on={() => {
+                  const next = prompt("Rename project", i.name);
+                  if (next != null && next.trim()) {
+                    run(() => renameProject(i, next));
+                  }
+                }}
+              >
+                {Icon.edit}
+                <span className="sr-only">Rename</span>
+              </B>
+              <B
+                c="icon-btn proj-btn"
+                title="Share"
+                on={() => setShareItem(i)}
+              >
+                {Icon.share}
+                <span className="sr-only">Share</span>
+              </B>
+              <B
+                c="icon-btn proj-btn proj-del"
+                title="Delete"
+                on={() => run(() => remove(i))}
+              >
+                {Icon.trash}
+                <span className="sr-only">Delete</span>
+              </B>
+            </div>
           </article>
         ))}
         {!S.list.length && (
@@ -152,11 +277,124 @@ function Library() {
             distance apart. Tap corners and return to point 1 to measure area.
           </aside>
         )}
+        {S.list.length > 0 && !filtered.length && (
+          <aside>No saved project matches &ldquo;{searchQ}&rdquo;.</aside>
+        )}
         <p>
           Saved on this phone. Clearing app data or uninstalling removes your
           projects.
         </p>
       </section>
+      {appSettings && (
+        <div className="shade" onClick={() => setAppSettings(false)}>
+          <section onClick={(e) => e.stopPropagation()}>
+            <div className="row">
+              <h3>App Settings</h3>
+              <B on={() => setAppSettings(false)}>Done</B>
+            </div>
+            <p>
+              Export all projects, measurements, units, and custom symbols into
+              a single backup file, or import a backup to restore.
+            </p>
+            <div className="setting-box">
+              <div className="row setting-actions">
+                <button
+                  type="button"
+                  className="setting-btn primary-btn"
+                  onClick={() =>
+                    run(async () => {
+                      const res = await exportAllData();
+                      if (res === "downloaded") msg("Backup file downloaded");
+                      else if (res === "shared") msg("Backup shared");
+                    })
+                  }
+                >
+                  {Icon.download}
+                  <span>Export Data</span>
+                </button>
+                <label className="setting-btn import-backup-btn">
+                  {Icon.upload}
+                  <span>Import Data</span>
+                  <input
+                    hidden
+                    type="file"
+                    accept="application/json,.json"
+                    onChange={(e) => {
+                      const f = e.target.files[0];
+                      e.target.value = "";
+                      if (f) {
+                        run(async () => {
+                          S.list = await importAllData(f);
+                          if (localStorage.units)
+                            S.units = JSON.parse(localStorage.units);
+                          if (localStorage.unitSymbols)
+                            S.unitSymbols = JSON.parse(
+                              localStorage.unitSymbols,
+                            );
+                          if (localStorage.traceTol != null)
+                            S.traceTol = Number(localStorage.traceTol);
+                          setAppSettings(false);
+                          msg("Backup imported · " + S.list.length + " projects");
+                        });
+                      }
+                    }}
+                  />
+                </label>
+              </div>
+            </div>
+          </section>
+        </div>
+      )}
+      {shareItem && (
+        <div className="shade" onClick={() => setShareItem(null)}>
+          <section onClick={(e) => e.stopPropagation()}>
+            <div className="row">
+              <h3>Share · {shareItem.name}</h3>
+              <B on={() => setShareItem(null)}>Done</B>
+            </div>
+            <div className="setting-box">
+              <div className="row setting-actions">
+                <button
+                  type="button"
+                  className="setting-btn primary-btn"
+                  onClick={() => {
+                    const target = shareItem;
+                    setShareItem(null);
+                    run(async () => {
+                      const res = await shareProjectOriginal(target);
+                      if (res === "downloaded") msg("File downloaded");
+                    });
+                  }}
+                >
+                  {Icon.share}
+                  <span>
+                    Share{" "}
+                    {shareItem.name.split(".").pop().toUpperCase()}
+                  </span>
+                </button>
+                <button
+                  type="button"
+                  className="setting-btn kmz-btn"
+                  onClick={() => {
+                    const target = shareItem;
+                    setShareItem(null);
+                    run(async () => {
+                      const res = await shareProjectKmz(target);
+                      if (res === "downloaded") msg("KMZ downloaded");
+                    });
+                  }}
+                >
+                  {Icon.globe}
+                  <span>Share KMZ</span>
+                </button>
+              </div>
+              <small>
+                KMZ export requires the project to be georeferenced first.
+              </small>
+            </div>
+          </section>
+        </div>
+      )}
     </main>
   );
 }
@@ -614,6 +852,16 @@ function Workspace() {
               <B on={reset}>Cancel</B>
             </div>
           </div>
+        ) : tool === "geo" ? (
+          <div className="sheet-card">
+            <div className="row">
+              <b>
+                Tap PDF point {Math.min(2, (S.geoPts?.length || 0) + 1)} of 2
+                for georeference
+              </b>
+              <B on={reset}>Cancel</B>
+            </div>
+          </div>
         ) : (
           <>
             {l.others?.length > 0 && editable && (
@@ -899,6 +1147,136 @@ function Layers() {
     </>
   );
 }
+function parseLatLng(str) {
+  const m = String(str || "")
+    .trim()
+    .match(/^(-?\d+(?:\.\d+)?)\s*[,\s]\s*(-?\d+(?:\.\d+)?)$/);
+  if (!m) return null;
+  const lat = Number(m[1]),
+    lng = Number(m[2]);
+  if (
+    !Number.isFinite(lat) ||
+    !Number.isFinite(lng) ||
+    lat < -85 ||
+    lat > 85 ||
+    lng < -180 ||
+    lng > 180
+  )
+    return null;
+  return [lat, lng];
+}
+function GeorefForm() {
+  const d = S.d,
+    p1 = S.geoPts?.[0] || d.geo?.p1,
+    p2 = S.geoPts?.[1] || d.geo?.p2;
+  const [g1, setG1] = useState(
+      d.geo?.g1 ? d.geo.g1[0].toFixed(6) + ", " + d.geo.g1[1].toFixed(6) : "",
+    ),
+    [g2, setG2] = useState(
+      d.geo?.g2 ? d.geo.g2[0].toFixed(6) + ", " + d.geo.g2[1].toFixed(6) : "",
+    ),
+    [setScale, setSetScale] = useState(!d.scale),
+    [picking, setPicking] = useState(d.geo?.g1 && d.geo?.g2 ? null : 1);
+  function apply(e) {
+    e.preventDefault();
+    const a = parseLatLng(g1),
+      b = parseLatLng(g2);
+    if (!a || !b) return msg("Enter valid lat, lng (e.g. 25.5521, 84.5612)");
+    const pxDist = dist(p1, p2);
+    if (pxDist < 1) return msg("Pick two different points on the PDF");
+    const realFt = haversineFt(a, b);
+    if (realFt < 0.5) return msg("Earth points are too close together");
+    change(() => {
+      d.geo = { p1, g1: a, p2, g2: b };
+      d.satellite = true;
+      if (setScale) d.scale = realFt / pxDist;
+    });
+    msg("Georeferenced · Satellite view enabled");
+    reset();
+  }
+  if (picking) {
+    const start =
+      picking === 1
+        ? parseLatLng(g1) || parseLatLng(g2) || d.geo?.g1 || null
+        : parseLatLng(g2) || parseLatLng(g1) || d.geo?.g2 || d.geo?.g1 || null;
+    return (
+      <SatellitePicker
+        label={"G" + picking}
+        initial={start}
+        onCancel={() => setPicking(null)}
+        onPick={(coords) => {
+          const text = coords[0].toFixed(6) + ", " + coords[1].toFixed(6);
+          if (picking === 1) {
+            setG1(text);
+            setPicking(parseLatLng(g2) ? null : 2);
+          } else {
+            setG2(text);
+            setPicking(null);
+          }
+        }}
+      />
+    );
+  }
+  return (
+    <form onSubmit={apply}>
+      <p>
+        Search &amp; pinpoint both points on the satellite map, or paste{" "}
+        <code>lat, lng</code>.
+      </p>
+      <div className="geo-row">
+        <label className="geo-label">
+          <span>Point G1 (lat, lng)</span>
+          <input
+            type="text"
+            required
+            value={g1}
+            onChange={(e) => setG1(e.target.value)}
+            placeholder="25.552100, 84.561200"
+          />
+        </label>
+        <button
+          type="button"
+          className="geo-pick-btn"
+          onClick={() => setPicking(1)}
+        >
+          {Icon.satellite}
+          <span>Map</span>
+        </button>
+      </div>
+      <div className="geo-row">
+        <label className="geo-label">
+          <span>Point G2 (lat, lng)</span>
+          <input
+            type="text"
+            required
+            value={g2}
+            onChange={(e) => setG2(e.target.value)}
+            placeholder="25.552800, 84.562100"
+          />
+        </label>
+        <button
+          type="button"
+          className="geo-pick-btn"
+          onClick={() => setPicking(2)}
+        >
+          {Icon.satellite}
+          <span>Map</span>
+        </button>
+      </div>
+      <label className="row geo-check">
+        <span>
+          <input
+            type="checkbox"
+            checked={setScale}
+            onChange={(e) => setSetScale(e.target.checked)}
+          />
+          Also set map scale from these 2 points
+        </span>
+      </label>
+      <button className="primary">Save &amp; Enable Satellite</button>
+    </form>
+  );
+}
 function Panel() {
   const d = S.d,
     l = layer(),
@@ -976,6 +1354,8 @@ function Panel() {
         </div>
         {title === "Layers" ? (
           <Layers />
+        ) : title === "Georeference" ? (
+          <GeorefForm />
         ) : S.preview ? (
           <div className="row">
             <B on={reset}>Discard</B>
@@ -1021,6 +1401,56 @@ function Panel() {
                       <span>Scale</span>
                     </B>
                   </div>
+                </div>
+                <div className="setting-box">
+                  <div className="row setting-actions">
+                    <B
+                      c={"setting-btn " + (d.geo ? "" : "warn")}
+                      on={() => {
+                        reset();
+                        S.mode = "geo";
+                        S.geoPts = [];
+                        paint();
+                      }}
+                    >
+                      {Icon.globe}
+                      <span>{d.geo ? "Re-georef" : "Georeference"}</span>
+                    </B>
+                    <B
+                      c="setting-btn"
+                      active={!!(d.satellite && d.geo)}
+                      on={() => {
+                        if (!d.geo)
+                          return msg("Georeference the PDF first");
+                        d.satellite = !d.satellite;
+                        save();
+                      }}
+                    >
+                      {Icon.satellite}
+                      <span>Satellite</span>
+                    </B>
+                  </div>
+                  {d.geo && (
+                    <div className="row geo-status">
+                      <small>
+                        Georeferenced ({d.geo.g1[0].toFixed(4)},{" "}
+                        {d.geo.g1[1].toFixed(4)})
+                      </small>
+                      <button
+                        type="button"
+                        className="geo-clear"
+                        onClick={() => {
+                          change(() => {
+                            delete d.geo;
+                            d.satellite = false;
+                          });
+                          msg("Georeference cleared");
+                        }}
+                      >
+                        Clear
+                      </button>
+                    </div>
+                  )}
                 </div>
                 <div className="setting-box">
                   <div className="row">
@@ -1162,9 +1592,67 @@ function Panel() {
     </div>
   );
 }
+function CompatibilityGate({ onUnlock }) {
+  const [secs, setSecs] = useState(10);
+  const [taps, setTaps] = useState(0);
+  const [exited, setExited] = useState(false);
+  useEffect(() => {
+    if (secs <= 0) {
+      setExited(true);
+      try {
+        if (globalThis.Capacitor?.Plugins?.App?.exitApp) {
+          globalThis.Capacitor.Plugins.App.exitApp();
+        } else if (navigator.app?.exitApp) {
+          navigator.app.exitApp();
+        } else {
+          window.close();
+        }
+      } catch {
+        // Ignore on browsers that block window.close()
+      }
+      return;
+    }
+    const id = setTimeout(() => setSecs((s) => s - 1), 1000);
+    return () => clearTimeout(id);
+  }, [secs]);
+  function tapLogo() {
+    const next = taps + 1;
+    setTaps(next);
+    if (next >= 8) {
+      localStorage.bhurekhaUnlocked = "1";
+      onUnlock();
+    }
+  }
+  return (
+    <div className="compat-gate">
+      <div className="compat-card">
+        <button
+          type="button"
+          className="compat-logo"
+          aria-label="Bhurekha logo"
+          onClick={tapLogo}
+        >
+          Ｂ
+        </button>
+        <h2>Not compatible</h2>
+        <p>
+          {exited
+            ? "This app is not compatible with your device."
+            : `This app is not compatible with your device. Exiting in ${secs}s…`}
+        </p>
+      </div>
+    </div>
+  );
+}
 function App() {
   let [, refresh] = useState(0);
+  const [unlocked, setUnlocked] = useState(
+    () => localStorage.bhurekhaUnlocked === "1",
+  );
   S.refresh = () => refresh((x) => x + 1);
+  if (!unlocked) {
+    return <CompatibilityGate onUnlock={() => setUnlocked(true)} />;
+  }
   return (
     <>
       {S.item ? <Workspace key={S.key} /> : <Library />}

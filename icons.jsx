@@ -155,6 +155,54 @@ export const Icon = {
       <path d="M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3" />
     </svg>
   ),
+  globe: (
+    <svg {...base}>
+      <circle cx="12" cy="12" r="9.5" />
+      <path d="M2.5 12h19" />
+      <path d="M12 2.5a14.5 14.5 0 0 1 0 19M12 2.5a14.5 14.5 0 0 0 0 19" />
+    </svg>
+  ),
+  satellite: (
+    <svg {...base}>
+      <path d="M13 7L9 3 5 7l4 4" />
+      <path d="M17 11l4 4-4 4-4-4" />
+      <path d="M8 12l4 4 4-4-4-4z" />
+      <path d="M4 20a6 6 0 0 1 6-6" />
+      <path d="M4 16a2 2 0 0 1 2-2" />
+    </svg>
+  ),
+  edit: (
+    <svg {...base} width={18} height={18}>
+      <path d="M12 20h9" />
+      <path d="M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4Z" />
+    </svg>
+  ),
+  share: (
+    <svg {...base} width={18} height={18}>
+      <circle cx="18" cy="5" r="2.6" />
+      <circle cx="6" cy="12" r="2.6" />
+      <circle cx="18" cy="19" r="2.6" />
+      <path d="M8.4 13.4l7.2 4.2M15.6 6.4L8.4 10.6" />
+    </svg>
+  ),
+  upload: (
+    <svg {...base} width={18} height={18}>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="M17 8l-5-5-5 5M12 3v12" />
+    </svg>
+  ),
+  download: (
+    <svg {...base} width={18} height={18}>
+      <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+      <path d="M7 10l5 5 5-5M12 15V3" />
+    </svg>
+  ),
+  search: (
+    <svg {...base} width={18} height={18}>
+      <circle cx="11" cy="11" r="7" />
+      <path d="M20 20l-4.2-4.2" />
+    </svg>
+  ),
   close: (
     <svg {...base} width={16} height={16} strokeWidth={2.2}>
       <path d="M18 6L6 18M6 6l12 12" />

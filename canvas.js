@@ -24,6 +24,7 @@ import {
 } from "./store";
 import { center } from "./vectors";
 import { signed, split, arc, at, dist, nearest, simple, mix } from "./geo";
+import { drawSatellite } from "./georef";
 export function fit() {
   const { width: w, height: h } = S.cv,
     z = Math.min((S.w - 16) / w, (S.h - 16) / h);
@@ -54,12 +55,19 @@ export function draw(canvas) {
   let ratio = canvas.width / w;
   ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
   ctx.clearRect(0, 0, w, h);
-  ctx.fillStyle = "white";
-  ctx.fillRect(x, y, S.cv.width * z, S.cv.height * z);
+  const satActive = !!(d.satellite && d.geo);
+  if (satActive) {
+    drawSatellite(ctx, S.view, w, h, d.geo, () => draw(canvas));
+  } else {
+    ctx.fillStyle = "white";
+    ctx.fillRect(x, y, S.cv.width * z, S.cv.height * z);
+  }
   if (d.base) {
+    ctx.save();
     ctx.globalAlpha = d.alpha / 100;
+    if (satActive) ctx.globalCompositeOperation = "multiply";
     ctx.drawImage(S.cv, x, y, S.cv.width * z, S.cv.height * z);
-    ctx.globalAlpha = 1;
+    ctx.restore();
   }
   function path(p, c, close, alpha, weight) {
     if (!p.length) return;
@@ -230,6 +238,17 @@ export function draw(canvas) {
     path(S.cal, "#e1581b", false, 0, 3);
     S.cal.forEach((v) => dot(v, "#e1581b", 7));
   }
+  if (S.mode === "geo" && S.geoPts?.length) {
+    path(S.geoPts, "#0284c7", false, 0, 2.5);
+    S.geoPts.forEach((v, i) => {
+      dot(v, "#0284c7", 8);
+      label(v, "G" + (i + 1), "#0369a1", -24);
+    });
+  }
+  if (d.satellite && d.geo) {
+    dot(d.geo.p1, "#0284c7", 5);
+    dot(d.geo.p2, "#0284c7", 5);
+  }
   if (d.areas !== false && d.scale && S.mode !== "cal") {
     function badge(poly, color, action) {
       const v = center(poly),
@@ -383,6 +402,7 @@ export function bind(canvas) {
     let i =
       S.mode === "follow" ||
       S.mode === "cal" ||
+      S.mode === "geo" ||
       layer().lock ||
       !layer().visible
         ? -1
