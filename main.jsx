@@ -1,4 +1,3 @@
-import { Icon, LayerStrip, History, Preferences } from "./tools";
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -33,53 +32,15 @@ import {
 import { area, dist, split, at, simple } from "./geo";
 import { fit, draw, bind } from "./canvas";
 import "./style.css";
-const actions = {
-  "‹": "back",
-  Lengths: "measure",
-  Areas: "area",
-  Along: "along",
-  Split: "split",
-  Deselect: "cancel",
-  Close: "close",
-  Cancel: "cancel",
-  "Set area": "target",
-  Length: "measure",
-  "Save length": "save",
-  "Other path": "swap",
-  Delete: "trash",
-  Duplicate: "copy",
-  "＋ Layer": "add",
-  Lock: "unlock",
-  Locked: "lock",
-  On: "eye",
-  Off: "off",
-  Done: "done",
-  "Use outline": "done",
-  Discard: "cancel",
-};
-const B = ({ children, on, active, disabled, c = "" }) => {
-  const type = typeof children === "string" ? actions[children] : null;
-  if (type)
-    return (
-      <Icon
-        type={type}
-        name={children === "‹" ? "Back" : children}
-        on={on}
-        active={active}
-        disabled={disabled}
-        c={c}
-      />
-    );
-  return (
-    <button
-      className={c + (active ? " active" : "")}
-      disabled={disabled}
-      onClick={on}
-    >
-      {children}
-    </button>
-  );
-};
+const B = ({ children, on, active, disabled, c = "" }) => (
+  <button
+    className={c + (active ? " active" : "")}
+    disabled={disabled}
+    onClick={on}
+  >
+    {children}
+  </button>
+);
 function home() {
   reset();
   S.cv = null;
@@ -174,9 +135,8 @@ function Library() {
         ))}
         {!S.list.length && (
           <aside>
-            Import a map, then open <b>Settings → Scale</b> and mark two points
-            a known distance apart. Tap corners and return to point 1 to measure
-            area.
+            Import a map, then tap <b>Scale</b> and mark two points a known
+            distance apart. Tap corners and return to point 1 to measure area.
           </aside>
         )}
         <p>
@@ -215,7 +175,6 @@ function Split() {
   let p = layer().p,
     parts = S.cut.length === 2 && split(p, ...S.cut),
     t = S.cut[S.which];
-  const current = t ?? S.cut[0];
   return (
     <>
       <div className="row">
@@ -231,17 +190,19 @@ function Split() {
         <B on={reset}>Cancel</B>
       </div>
       <div className="row">
-        <Icon
-          type={S.lock ? "lock" : "unlock"}
-          name="Fix area"
-          active={!!S.lock}
-          disabled={!parts}
-          on={() => {
-            S.lock = !S.lock;
-            if (S.lock) S.target = area(parts[S.part]);
-            paint();
-          }}
-        />
+        <label>
+          <input
+            type="checkbox"
+            checked={!!S.lock}
+            disabled={!parts}
+            onChange={(e) => {
+              S.lock = e.target.checked;
+              if (S.lock) S.target = area(parts[S.part]);
+              paint();
+            }}
+          />
+          Fix area
+        </label>
         <B disabled={!parts} on={() => show("Set area")}>
           Set area
         </B>
@@ -288,17 +249,13 @@ function Split() {
         {stepButton(1, "▶")}
       </div>
       <small>
-        {current == null ? (
-          "Tap a side label for exact distance"
-        ) : (
-          <>
-            {S.cut.length === 1 ? "P1" : "P" + (S.which + 1)} ·{" "}
-            {length(dist(at(p, current), at(p, Math.floor(current))))} from
-            start ·{" "}
-            {length(dist(at(p, current), at(p, Math.floor(current) + 1)))} to
-            end
-          </>
-        )}
+        {t == null
+          ? "Tap a side label for exact distance"
+          : "Side " +
+            (Math.floor(t) + 1) +
+            " · " +
+            length(dist(at(p, t), at(p, Math.floor(t)))) +
+            " from start"}
       </small>
     </>
   );
@@ -356,7 +313,6 @@ function Workspace() {
   let tool = S.mode;
   return (
     <div className="workspace">
-      <span id="hint" role="tooltip" hidden />
       <header>
         <B on={window.goBack}>‹</B>
         <strong>{S.item.name}</strong>
@@ -372,53 +328,53 @@ function Workspace() {
             ))}
           </select>
         )}
-        {S.net && <small>Vector PDF</small>}
-        {tool === "draw" && (
-          <Icon
-            type="gear"
-            name="Measurement settings"
-            on={() => show("Measurement settings")}
-          />
-        )}
+        <B disabled={tool !== "draw"} on={() => show("Settings")}>
+          Units
+        </B>
       </header>
-      {tool === "draw" && <LayerStrip />}
+      {tool === "draw" && (
+        <div className="bar">
+          <B
+            active={d.snap}
+            on={() => {
+              d.snap = !d.snap;
+              save();
+            }}
+          >
+            Snap
+          </B>
+          <B
+            active={d.trace}
+            on={() => {
+              d.trace = !d.trace;
+              save();
+            }}
+          >
+            Trace
+          </B>
+          <B
+            active={d.other}
+            on={() => {
+              d.other = !d.other;
+              save();
+            }}
+          >
+            Layer snap
+          </B>
+          <B
+            c={d.scale ? "" : "warn"}
+            on={() => {
+              reset();
+              S.mode = "cal";
+              paint();
+            }}
+          >
+            Scale
+          </B>
+        </div>
+      )}
       <div className="stage">
         <canvas ref={c} />
-        {tool === "draw" && (
-          <div className="actionDock">
-            {l.closed && S.selected && l.visible && (
-              <>
-                <B
-                  on={() => {
-                    reset();
-                    S.mode = "follow";
-                    paint();
-                  }}
-                >
-                  Along
-                </B>
-                {editable && d.scale && (
-                  <B
-                    c="primary"
-                    on={() => {
-                      reset();
-                      S.mode = "split";
-                      paint();
-                    }}
-                  >
-                    Split
-                  </B>
-                )}
-                <B on={reset}>Deselect</B>
-              </>
-            )}
-            {!l.closed && editable && p.length >= 3 && (
-              <B c="primary" on={closePlot}>
-                Close
-              </B>
-            )}
-          </div>
-        )}
         <div className="visibility">
           <B
             active={d.lengths !== false}
@@ -439,8 +395,10 @@ function Workspace() {
             Areas
           </B>
         </div>
-        {tool === "draw" && <History />}
-        <Icon name="Fit" type="fitMap" c="fit" on={fit} />
+        {S.net && <span className="vector">Vector PDF</span>}
+        <button className="fit" on={fit}>
+          ⛶ Fit
+        </button>
       </div>
       <footer>
         {tool === "follow" ? (
@@ -454,16 +412,12 @@ function Workspace() {
           </div>
         ) : (
           <>
-            <div className="layerTitle">
-              <span style={{ background: l.color }} />
-              <strong>{l.name}</strong>
-              {!l.visible
-                ? "Hidden"
-                : l.lock
-                  ? "Locked"
-                  : l.others?.length
-                    ? l.others.length + 1 + " linked parts"
-                    : ""}
+            <div className="row">
+              <strong style={{ color: l.color }}>{l.name}</strong>
+              <B on={() => show("Layers")}>Layers · {d.layers.length}</B>
+              <B c="primary" on={add}>
+                ＋ Layer
+              </B>
             </div>
             <div className="metrics">
               <div>
@@ -479,19 +433,72 @@ function Workspace() {
               {!editable
                 ? "Show and unlock layer to edit"
                 : !d.scale
-                  ? "Settings → Scale · Use a known distance"
+                  ? "Set scale with a known distance"
                   : l.closed
-                    ? !S.selected
-                      ? "Tap an area to select it"
-                      : l.others?.length
-                        ? "Tap a part to select · Split again"
-                        : "Drag corners · Tap an edge to add a point"
+                    ? l.others?.length
+                      ? "Tap a part to select · Split again"
+                      : "Drag corners · Tap an edge to add a point"
                     : d.trace && !p.length
                       ? "Tap inside a plot to trace"
                       : p.length >= 3
                         ? "Tap point 1 to close"
                         : "Tap corners · Pinch to zoom"}
             </small>
+            <div className="row">
+              <B disabled={!S.past.length} on={() => undo()}>
+                Undo
+              </B>
+              <B disabled={!S.future.length} on={() => undo(true)}>
+                Redo
+              </B>
+              <B
+                disabled={!editable || S.active == null}
+                on={() => {
+                  let a = p.filter((_, i) => i !== S.active);
+                  if (l.closed && !simple(a)) return msg("Invalid outline");
+                  change(() => {
+                    l.p = a;
+                    S.active = null;
+                  });
+                }}
+              >
+                − Point
+              </B>
+              {l.closed && (
+                <B
+                  disabled={!l.visible}
+                  on={() => {
+                    reset();
+                    S.mode = "follow";
+                    paint();
+                  }}
+                >
+                  Along
+                </B>
+              )}
+              {l.closed ? (
+                <B
+                  disabled={!editable}
+                  c="primary"
+                  on={() => {
+                    if (!d.scale) return msg("Set scale first");
+                    reset();
+                    S.mode = "split";
+                    paint();
+                  }}
+                >
+                  Split
+                </B>
+              ) : (
+                <B
+                  disabled={!editable || p.length < 3}
+                  c="primary"
+                  on={closePlot}
+                >
+                  Close
+                </B>
+              )}
+            </div>
           </>
         )}
       </footer>
@@ -510,10 +517,6 @@ function Layers() {
             active={o.visible}
             on={() => {
               o.visible = !o.visible;
-              if (i === d.index) {
-                S.active = null;
-                S.selected = false;
-              }
               save();
             }}
           >
@@ -525,7 +528,6 @@ function Layers() {
             on={() => {
               d.index = i;
               S.active = null;
-              S.selected = false;
               save();
             }}
           >
@@ -540,7 +542,6 @@ function Layers() {
             active={o.lock}
             on={() => {
               o.lock = !o.lock;
-              if (i === d.index) S.active = null;
               save();
             }}
           >
@@ -556,8 +557,6 @@ function Layers() {
               active={!i}
               on={() => {
                 if (i) selectPart(i - 1);
-                S.selected = true;
-                S.active = null;
                 show("");
               }}
             >
@@ -621,7 +620,6 @@ function Layers() {
                 if (!d.layers.length) d.layers.push(fresh(0));
                 d.index = 0;
                 S.active = null;
-                S.selected = false;
               });
           }}
         >
@@ -659,7 +657,7 @@ function Panel() {
     [kind, setKind] = useState("length");
   const side = title === "Side distance",
     fix = title === "Set area",
-    units = title === "Units";
+    units = title === "Settings";
   function submit(e) {
     e.preventDefault();
     let f = new FormData(e.target),
@@ -704,9 +702,7 @@ function Panel() {
           <h3>{title}</h3>
           <B on={dismiss}>Done</B>
         </div>
-        {title === "Measurement settings" ? (
-          <Preferences />
-        ) : title === "Layers" ? (
+        {title === "Layers" ? (
           <Layers />
         ) : S.preview ? (
           <div className="row">

@@ -20,19 +20,6 @@ try {
       .filter({ hasText: new RegExp("^" + name.replace("✓ ", "") + "$") })
       .first()
       .click();
-  const icon = (name) => p.getByRole("button", { name, exact: true }).click();
-  const setting = async (name) => {
-    await icon("Measurement settings");
-    if (name === "Scale") {
-      await p
-        .locator(".preferences button")
-        .filter({ hasText: "Scale" })
-        .click();
-      return;
-    }
-    await p.getByRole("switch", { name, exact: true }).click();
-    await icon("Done");
-  };
   let tap = async (x, y) => {
     await p.touchscreen.tap(x, y);
     await p.waitForTimeout(130);
@@ -44,30 +31,18 @@ try {
   };
   await file(process.argv[2]);
   await p.locator("canvas").waitFor();
-  await icon("Measurement settings");
-  await p.screenshot({ path: "../preferences.png" });
-  await icon("Done");
-  await setting("Scale");
+  await click("Scale");
   await tap(80, 320);
   await tap(280, 320);
   await number("66");
-  await setting("Trace");
+  await click("Trace");
   let box = await p.locator("canvas").boundingBox();
   await tap(8 + (345 * 377) / 850, box.y + box.height / 2 + 10);
-  await icon("Use outline");
+  await click("Use outline");
   await p.screenshot({ path: "../trace.png" });
-  await icon("Add layer");
-  await icon("Layer 1");
-  await icon("Hide current layer");
-  await icon("Show current layer");
-  await icon("Hide current layer");
-  await icon("Layer 2");
-  await setting("Trace");
-  await setting("Layer snap");
-  await tap(80, 320);
-  await icon("Delete point");
-  await p.screenshot({ path: "../bar.png" });
-
+  await click("＋ Layer");
+  await click("✓ Trace");
+  await click("✓ Layer snap");
   for (let [x, y] of [
     [80, 320],
     [280, 320],
@@ -76,23 +51,9 @@ try {
     [80, 320],
   ])
     await tap(x, y);
-  assert.equal(
-    await p.getByRole("button", { name: "Split", exact: true }).count(),
-    0,
-  );
-  await tap(180, 400);
-  await p.getByRole("button", { name: "Split", exact: true }).hover();
-  assert.equal(await p.locator("#hint").innerText(), "Split");
-  await p.mouse.move(1, 1);
-  await p.screenshot({ path: "../selected.png" });
-  await icon("Split");
-  await icon("Length");
+  await click("Split");
+  await click("Length");
   await number("26.4");
-  assert.match(
-    await p.locator("footer small").innerText(),
-    /26.40 ft.*39.60 ft/,
-  );
-  await p.screenshot({ path: "../p1.png" });
   await tap(160, 422);
   await tap(120, 340);
   assert.match(
@@ -104,7 +65,7 @@ try {
     await p.locator("footer button.active").first().innerText(),
     /4.8000/,
   );
-  await icon("Fix area");
+  await p.getByText("Fix area").click();
   assert.equal(await p.locator("form").count(), 0);
   await click("P1");
   await click("▶");
@@ -116,50 +77,30 @@ try {
   assert.match(await p.locator("footer small").innerText(), /38.05/);
   await p.screenshot({ path: "../split.png" });
   assert.match(await p.locator("footer").innerText(), /4.8000 Dismil/);
-  await icon("Split");
-  await icon("Undo");
-  await icon("Redo");
-  assert.equal(
-    await p.getByRole("button", { name: "Split", exact: true }).count(),
-    0,
-  );
-  await tap(242, 405);
-  await p.mouse.move(195, 320);
-  await p.mouse.down();
-  await p.mouse.move(215, 345, { steps: 8 });
-  await p.mouse.up();
-  await p.waitForTimeout(200);
-  await p.screenshot({ path: "../joined.png" });
-  await icon("Layer settings");
-  const shares = await p.locator(".parts button").allInnerTexts();
-  assert(
-    Math.abs(shares.reduce((s, x) => s + parseFloat(x), 0) - 8) < 0.0002 &&
-      Math.abs(parseFloat(shares[0]) - 4.4) < 0.02,
-    shares.join(","),
-  );
-  await icon("Done");
+  await click("Split");
+  await click("Undo");
+  await click("Redo");
   await p.reload();
   await p.locator(".file").click();
-  await icon("Layer settings");
+  await click("Layers · 2");
   await p.getByText("Layer 2 · 2 parts").waitFor();
   await p.screenshot({ path: "../layers.png" });
-  await icon("Done");
-  await tap(240, 415);
-  await icon("Along");
-  await tap(270, 305);
+  await click("Done");
+  await click("Along");
+  await tap(240, 262);
   await tap(280, 380);
-  await icon("Other path");
-  await icon("Save length");
-  await icon("Layer settings");
-  await icon("Done");
-  await icon("Back");
+  await click("Other path");
+  await click("Save length");
+  await click("Layers · 3");
+  await click("Done");
+  await click("‹");
   for (let path of process.argv.slice(3)) {
     await file(path);
     await p.locator("canvas").waitFor({ timeout: 25000 });
     await p.waitForTimeout(400);
     await p.getByText("Vector PDF").waitFor();
     if (path.includes("Basantpur-1")) {
-      await setting("Trace");
+      await click("Trace");
       let box = await p.locator("canvas").boundingBox();
       await tap(
         8 + (1299 * 377) / ((1729 * 150) / 72),
@@ -167,12 +108,12 @@ try {
           box.height / 2 +
           ((970 - (1843 * 150) / 144) * 377) / ((1729 * 150) / 72),
       );
-      await icon("Use outline");
-      await icon("Lengths");
-      await icon("Areas");
+      await click("Use outline");
+      await click("Lengths");
+      await click("Areas");
     }
     await p.screenshot({ path: "../" + path.split("/").pop() + ".png" });
-    await icon("Back");
+    await click("‹");
   }
   console.log("PASS");
 } catch (e) {

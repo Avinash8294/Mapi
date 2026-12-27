@@ -1,4 +1,3 @@
-import { join } from "./joined";
 import { inside } from "./vectors";
 import { get, set, del, keys } from "idb-keyval";
 import { render, trace, snap } from "./map";
@@ -86,10 +85,8 @@ export async function open(item, page = 1, file) {
       base: true,
       alpha: 100,
     };
-  d.layers.forEach(join);
   Object.assign(S, {
     item,
-    selected: false,
     page,
     count,
     cv,
@@ -140,7 +137,6 @@ export function undo(redo = false) {
   save();
 }
 export function reset() {
-  S.selected = false;
   Object.assign(S, {
     mode: "draw",
     cal: [],
@@ -210,15 +206,7 @@ export function valid(q) {
 export function tap(q) {
   let l = layer(),
     p = l.p;
-  if (!valid(q)) {
-    if (S.mode === "draw" && l.closed) {
-      S.selected = false;
-      S.active = null;
-      paint();
-      return;
-    }
-    return msg("Tap inside the map");
-  }
+  if (!valid(q)) return msg("Tap inside the map");
   if (S.mode === "cal") {
     S.cal.push(S.net && S.d.snap ? S.net.snap(q, 12 / S.view.z) : q);
     if (S.cal.length === 2) show("Calibrate");
@@ -267,7 +255,6 @@ export function tap(q) {
   let i = corner(q);
   if (i === 0 && !l.closed && p.length >= 3) return closePlot();
   if (i >= 0) {
-    S.selected = !!l.closed;
     S.active = i;
     paint();
     return;
@@ -284,19 +271,14 @@ export function tap(q) {
   let v = align(q);
   if (l.closed) {
     let r = nearest(p, q);
-    if (!S.selected || r.d * S.view.z > 12) {
-      S.selected = inside(p, q) || r.d * S.view.z <= 12;
-      S.active = null;
-      paint();
-      return;
-    }
+    if (r.d * S.view.z > 20)
+      return msg("Drag a corner or tap an edge to insert");
     let j = Math.floor(r.t) + 1,
       a = p.slice();
     a.splice(j, 0, at(p, r.t));
     if (simple(a))
       change(() => {
         l.p = a;
-        join(l);
         S.active = j;
       });
   } else if (!p.length || dist(v, p.at(-1)) > 1e-5)
@@ -310,7 +292,6 @@ export function closePlot() {
   if (!simple(l.p)) return msg("Check crossing lines or repeated corners");
   change(() => {
     l.closed = true;
-    S.selected = false;
     S.active = null;
   });
 }
@@ -351,7 +332,6 @@ export function nudge(direction) {
 }
 export function selectPart(j) {
   let l = layer();
-  S.selected = true;
   [l.p, l.others[j]] = [l.others[j], l.p];
   S.active = null;
   save();
@@ -370,7 +350,6 @@ export function saveSplit() {
   change(() => {
     l.p = parts[S.part];
     l.others = [...(l.others || []), parts[1 - S.part]];
-    join(l);
     reset();
   });
 }

@@ -14,7 +14,6 @@ import {
   msg,
   paint,
 } from "./store";
-import { rings, startDrag, moved, assign, acceptable } from "./joined";
 import { center } from "./vectors";
 import { signed, split, arc, at, dist, nearest, simple, mix } from "./geo";
 export function fit() {
@@ -104,15 +103,7 @@ export function draw(canvas) {
     if (o.visible) {
       for (let r of o.others || [])
         path(r, o.color, true, o.opacity / 230, 1.7);
-      const selected =
-        o === l && (!o.closed || S.selected || cut || S.mode === "follow");
-      path(
-        o.p,
-        o.color,
-        o.closed,
-        o.opacity / (selected ? 100 : 230),
-        selected ? 2.5 : 1.7,
-      );
+      path(o.p, o.color, o.closed, o.opacity / 100, o === l ? 2.5 : 1.8);
     }
   let parts = cut && S.cut.length === 2 ? split(p, ...S.cut) : null;
   if (parts) path(parts[S.part], "#ffb739", true, 0.36, 2);
@@ -122,54 +113,21 @@ export function draw(canvas) {
     for (let t of S.cut) dot(at(p, t), "#d64900", 7);
   } else if (l.visible && S.mode !== "cal") {
     p.forEach((v, i) => {
-      let b = p[(i + 1) % p.length],
+      let b = at(p, i + 1),
         n = dist(v, b);
-      const cutAt = cut ? S.cut.find((t) => Math.floor(t) === i) : undefined;
-      if (cutAt != null && (d.lengths !== false || S.cut.length === 1)) {
-        const q = at(p, cutAt);
-        // Place each partial length on its side of the split point.
-        const vertical = Math.abs(b[1] - v[1]) > Math.abs(b[0] - v[0]);
-        for (const end of [v, b]) {
-          let m = mix(q, end, 0.5),
-            side = Math.sign(vertical ? end[1] - q[1] : end[0] - q[0]) || 1;
-          if (vertical) {
-            m[0] += (Math.sign((b[1] - v[1]) * signed(p)) * 38) / z;
-            if (Math.abs(m[1] - q[1]) * z < 16) m[1] = q[1] + (side * 16) / z;
-          } else if (Math.abs(m[0] - q[0]) * z < 35)
-            m[0] = q[0] + (side * 35) / z;
-          label(m, length(dist(q, end)), "#006d5d", vertical ? 0 : -17);
-        }
-      } else if (
-        d.lengths !== false &&
-        (l.closed || i < p.length - 1) &&
-        n * z > 76
-      ) {
+      if (d.lengths !== false && (l.closed || i < p.length - 1) && n * z > 76) {
         let m = mix(v, b, 0.5);
         const vertical =
           l.closed && Math.abs(b[1] - v[1]) > Math.abs(b[0] - v[0]);
-        const common = l.others?.some((r) => r.includes(v) && r.includes(b));
-        if (common) {
-          const ends = [v, b].sort((x, y) => x[1] - y[1]);
-          m = mix(...ends, 0.22);
-        } else if (vertical) {
+        if (vertical) {
           const dx = Math.sign((b[1] - v[1]) * signed(p)) * 37;
           m[0] +=
             (Math.max(36, Math.min(w - 36, screen(m)[0] + dx)) - screen(m)[0]) /
             z;
         }
-        label(
-          m,
-          length(n),
-          "#143439",
-          common || vertical ? 0 : -14,
-          cut ? i : null,
-        );
+        label(m, length(n), "#143439", vertical ? 0 : -14, cut ? i : null);
       }
-      if (
-        (!l.closed || S.selected) &&
-        !cut &&
-        (i === S.active || !i || dist(v, p[i - 1]) * z > 13)
-      )
+      if (!cut && (i === S.active || !i || dist(v, p[i - 1]) * z > 13))
         dot(v, i === S.active ? "#e15924" : l.color, i === S.active ? 8 : 5);
     });
     if (!cut && !l.closed && p.length) label(p[0], "1", l.color, -21);
@@ -219,18 +177,7 @@ export function draw(canvas) {
         parts.forEach((r, i) =>
           badge(r, i === S.part ? "#983500" : "#164344", () => choose(i)),
         );
-      else
-        badge(
-          o.p,
-          o === l && S.selected ? o.color : "#455b65",
-          o === l && S.mode === "draw"
-            ? () => {
-                S.selected = true;
-                S.active = null;
-                paint();
-              }
-            : null,
-        );
+      else badge(o.p, o.color);
     }
   }
   let index = cut ? S.which : S.active;
@@ -322,7 +269,7 @@ export function bind(canvas) {
     return [e.clientX - r.left, e.clientY - r.top];
   };
   function cancel() {
-    if (gesture?.drag) assign(layer(), gesture.drag.original);
+    if (gesture?.original) layer().p = gesture.original;
     gesture = null;
     S.lens = null;
   }
@@ -357,7 +304,7 @@ export function bind(canvas) {
       offset = h.pos.map((v, k) => v - a[k]);
     }
     gesture = { a, i, offset, view: { ...S.view } };
-    if (i >= 0 && S.mode === "draw") gesture.drag = startDrag(layer(), i);
+    if (i >= 0 && S.mode === "draw") gesture.original = layer().p.slice();
   };
   canvas.onpointermove = (e) => {
     let g = gesture;
@@ -381,8 +328,7 @@ export function bind(canvas) {
         S.lens = a;
         if (S.mode === "split") moveCut(nearest(layer().p, world(a)).t, g.i);
         else if (valid(world(a))) {
-          assign(layer(), moved(g.drag, align(world(a))));
-          S.selected = !!layer().closed;
+          layer().p[g.i] = align(world(a));
           S.active = g.i;
         }
       }
@@ -396,13 +342,12 @@ export function bind(canvas) {
     let a = pos(e);
     gesture = null;
     S.lens = null;
-    if (g.drag && g.moved) {
+    if (g.original && g.moved) {
       let l = layer(),
-        next = rings(l);
-      assign(l, g.drag.original);
-      if (!l.closed || acceptable(g.drag.original, next))
-        change(() => assign(l, next));
-      else msg("Move would cross a boundary");
+        p = l.p;
+      l.p = g.original;
+      if (!l.closed || simple(p)) change(() => (l.p = p));
+      else msg("Invalid outline");
     } else if (!g.pinch && !g.moved) {
       if (g.offset) return;
       let badge = S.areaHits.find(
