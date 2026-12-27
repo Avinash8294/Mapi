@@ -1,5 +1,39 @@
 import { dist, mix, project, signed, simple, area } from "./geo.js";
 
+function rdp(p, tol) {
+  let m = tol,
+    j = 0;
+  for (let i = 1; i < p.length - 1; i++) {
+    let d = project(p[0], p.at(-1), p[i]).d;
+    if (d > m) {
+      j = i;
+      m = d;
+    }
+  }
+  return j
+    ? [...rdp(p.slice(0, j + 1), tol).slice(0, -1), ...rdp(p.slice(j), tol)]
+    : [p[0], p.at(-1)];
+}
+export function simplifyClosed(p, tol = 1.5) {
+  if (!(tol > 0) || p.length <= 3) return p.slice();
+  let out = rdp([...p, p[0]], tol).slice(0, -1);
+  // Drop seam/closing vertices that lie within tolerance of their neighbours.
+  let changed = true;
+  while (changed && out.length > 3) {
+    changed = false;
+    for (let i = 0; i < out.length && out.length > 3; i++) {
+      let a = out[(i + out.length - 1) % out.length],
+        b = out[(i + 1) % out.length];
+      if (project(a, b, out[i]).d <= tol) {
+        out.splice(i, 1);
+        changed = true;
+        i--;
+      }
+    }
+  }
+  return out.length >= 3 && simple(out) ? out : p.slice();
+}
+
 export function inside(p, [x, y]) {
   let yes = false;
   for (let i = 0, j = p.length - 1; i < p.length; j = i++) {
@@ -265,10 +299,10 @@ function network(lines, eps) {
   return {
     segments,
     faces,
-    trace(q) {
+    trace(q, tol = 0) {
       const p = faces.find((f) => inside(f, q));
       if (!p) throw Error("No closed vector boundary here. Use manual points.");
-      return p.slice();
+      return simplifyClosed(p, tol);
     },
     snap(q, r) {
       let best = r,

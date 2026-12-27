@@ -17,18 +17,34 @@ from reportlab.pdfgen import canvas
 
 SITE = "https://bhunaksha.bihar.gov.in/10/indexmain.jsp"
 Image.MAX_IMAGE_PIXELS = None
+_OCR = None
+
+
+def get_ocr():
+    global _OCR
+    if _OCR is None:
+        from rapidocr_onnxruntime import RapidOCR
+        _OCR = RapidOCR()
+    return _OCR
 
 
 def options(sel):
     return sel.evaluate("s => [...s.options].map(o => ({v: o.value, t: o.text.trim()}))")
 
 
-def choose(page, sel, prefix):
+def choose(page, sel, prefix, next_sel=None):
+    old_next = [o["t"] for o in options(next_sel)] if next_sel is not None else None
     for _ in range(80):  # list AJAX se aati hai, thoda wait
         for o in options(sel):
             if o["t"].startswith(prefix):
                 sel.select_option(o["v"])
-                page.wait_for_timeout(500)
+                if next_sel is not None:
+                    for _ in range(40):
+                        cur = [x["t"] for x in options(next_sel)]
+                        if cur != old_next and len(cur) > 0:
+                            break
+                        page.wait_for_timeout(250)
+                page.wait_for_timeout(400)
                 return o["t"]
         page.wait_for_timeout(250)
     raise RuntimeError(f"'{prefix}' wala option nahi mila: {options(sel)[:5]}")
@@ -41,6 +57,7 @@ def fetch_big(request, url, scale, dpi, label_dpi, tile=2000, delay=0.1):
     x0, y0, x1, y1 = map(float, q["BBOX"].split(","))
     mpp = scale * 0.0254 / dpi  # ek pixel = kitne meter zameen
     W, H = math.ceil((x1 - x0) / mpp), math.ceil((y1 - y0) / mpp)
+    print(f"  Fetching {W}x{H} px ({math.ceil(W/tile)*math.ceil(H/tile)} tiles)...", flush=True)
     img = Image.new("RGB", (W, H), "white")
     for top in range(0, H, tile):
         for left in range(0, W, tile):
@@ -67,7 +84,50 @@ def format_title(name, sheet_txt):
     return f"Udwant Nagar RS | Mauza: {name} | Sheet: {sheet_txt}"
 
 
-def save_pdf(img, path, title, scale, dpi):
+def add_ocr_layer(c, img, m, foot, dpi):
+    """Add an invisible searchable OCR text layer over the map image."""
+    import numpy as np
+    ocr = get_ocr()
+    W, H = img.size
+    tile, overlap = 2000, 160
+    step = tile - overlap
+    seen_boxes = set()
+    count = 0
+    for top in range(0, H, step):
+        for left in range(0, W, step):
+            right = min(W, left + tile)
+            bottom = min(H, top + tile)
+            crop = np.array(img.crop((left, top, right, bottom)))
+            if crop.min() >= 250:  # skip blank white tiles
+                continue
+            res, _ = ocr(crop)
+            if not res:
+                continue
+            for box, text, score in res:
+                txt = "".join(ch for ch in text.strip() if 32 <= ord(ch) < 127)
+                if not txt or float(score) < 0.4:
+                    continue
+                xs = [p[0] + left for p in box]
+                ys = [p[1] + top for p in box]
+                x0, x1 = min(xs), max(xs)
+                y0, y1 = min(ys), max(ys)
+                key = (txt, round((x0 + x1) / 40), round((y0 + y1) / 40))
+                if key in seen_boxes:
+                    continue
+                seen_boxes.add(key)
+                pdf_x = m + x0 / dpi * 72
+                pdf_y = foot + m + (H - y1) / dpi * 72
+                font_sz = max(4.0, (y1 - y0) / dpi * 72)
+                t = c.beginText(pdf_x, pdf_y)
+                t.setTextRenderMode(3)  # invisible, searchable
+                t.setFont("Helvetica", font_sz)
+                t.textOut(txt)
+                c.drawText(t)
+                count += 1
+    return count
+
+
+def save_pdf(img, path, title, scale, dpi, do_ocr=True):
     bbox = ImageChops.difference(img, Image.new("RGB", img.size, "white")).getbbox()
     if not bbox:
         raise RuntimeError("Map khaali aaya")
@@ -78,6 +138,9 @@ def save_pdf(img, path, title, scale, dpi):
     tmp_path = path.with_suffix(".pdf.tmp")
     c = canvas.Canvas(str(tmp_path), pagesize=(pw, ph))
     c.drawImage(ImageReader(img), m, foot + m, iw, ih)
+    if do_ocr:
+        n_txt = add_ocr_layer(c, img, m, foot, dpi)
+        print(f"  OCR: {n_txt} labels added", flush=True)
     c.setFont("Helvetica", 11)
     c.drawString(m, 25 * mm, f"{title} | Scale 1:{scale} (print at 100% / Actual size)")
     # 1000 links = 660 ft = 201.168 m -> 5 segments of 200 links each
@@ -97,10 +160,11 @@ def save_pdf(img, path, title, scale, dpi):
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--scale", type=int, default=4000)
-    ap.add_argument("--dpi", type=int, default=300)
-    ap.add_argument("--label-dpi", type=int, default=200, help="plot number ka size")
+    ap.add_argument("--dpi", type=int, default=600)
+    ap.add_argument("--label-dpi", type=int, default=400, help="plot number ka size")
     ap.add_argument("--limit", type=int, default=0)
     ap.add_argument("--delay", type=float, default=0.1)
+    ap.add_argument("--no-ocr", action="store_true", help="skip searchable OCR text layer")
     a = ap.parse_args()
     out = Path("udwantnagar_maps")
     out.mkdir(exist_ok=True)
@@ -119,16 +183,15 @@ def main():
                  if any("BHOJPUR" in o["t"] for o in options(sels.nth(i))))
         district, subdiv, circle, mauza, survey, inst, sheet = (sels.nth(d + i) for i in range(7))
 
-        print("District:", choose(page, district, "29"))
-        print("Subdiv:", choose(page, subdiv, "01"))
-        old_mauzas = [o["t"] for o in options(mauza)]
-        print("Circle:", choose(page, circle, "04"))
+        print("District:", choose(page, district, "29", subdiv))
+        print("Subdiv:", choose(page, subdiv, "01", circle))
+        print("Circle:", choose(page, circle, "04", mauza))
         for _ in range(30):
             cur = [o["t"] for o in options(mauza)]
-            if cur != old_mauzas and any(re.match(r"\d", t) for t in cur):
+            if any(re.match(r"\d", t) for t in cur):
                 break
-            page.wait_for_timeout(500)
-        page.wait_for_timeout(1500)
+            page.wait_for_timeout(250)
+        page.wait_for_timeout(800)
         mauzas = [o["t"] for o in options(mauza) if re.match(r"\d", o["t"])]
         print(len(mauzas), "mauza mile")
 
@@ -160,7 +223,7 @@ def main():
                         img = fetch_big(page.request, seen[-1], a.scale, a.dpi, a.label_dpi, delay=a.delay)
                         # PDF ka default font Hindi nahi likh sakta
                         title = format_title(name, s_txt)
-                        save_pdf(img, out / fname, title, a.scale, a.dpi)
+                        save_pdf(img, out / fname, title, a.scale, a.dpi, do_ocr=not a.no_ocr)
                         print("OK", fname, flush=True)
             except Exception as e:
                 print("FAIL", name, e, flush=True)

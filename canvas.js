@@ -78,31 +78,65 @@ export function draw(canvas) {
     ctx.stroke();
   }
   function dot(v, c, r) {
+    ctx.save();
     ctx.beginPath();
     ctx.arc(...screen(v), r, 0, Math.PI * 2);
-    ctx.fillStyle = c;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = "white";
-    ctx.stroke();
+    if (c === "#f97316" || c === "#e15924" || c === "#ea511d" || c === "#e1581b" || c === "#d64900") {
+      ctx.fillStyle = "#f97316";
+      ctx.shadowColor = "rgba(249, 115, 22, 0.45)";
+      ctx.shadowBlur = 8;
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = "white";
+      ctx.stroke();
+    } else {
+      ctx.fillStyle = "white";
+      ctx.shadowColor = "rgba(10, 56, 44, 0.22)";
+      ctx.shadowBlur = 5;
+      ctx.fill();
+      ctx.shadowColor = "transparent";
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = c;
+      ctx.stroke();
+    }
+    ctx.restore();
   }
   S.labels = [];
   S.areaHits = [];
   S.handle = null;
-  function label(v, text, c, offset = 0, edge) {
+  function edgeAngle(v, b) {
+    let ang = Math.atan2(b[1] - v[1], b[0] - v[0]);
+    if (ang > Math.PI / 2) ang -= Math.PI;
+    if (ang < -Math.PI / 2) ang += Math.PI;
+    return ang;
+  }
+  function label(v, text, c, offset = 0, edge, angle = 0) {
     let [a, b] = screen(v);
     b += offset;
-    ctx.font = "bold 12px sans-serif";
+    ctx.save();
+    ctx.translate(a, b);
+    if (angle) ctx.rotate(angle);
+    ctx.font = "bold 11.5px -apple-system, BlinkMacSystemFont, system-ui, sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    let width = ctx.measureText(text).width + 12;
-    ctx.fillStyle = c;
+    let pad = edge != null ? 14 : 16;
+    let hgt = 22;
+    let rad = 10;
+    let width = ctx.measureText(text).width + pad;
+    ctx.fillStyle = c === "#143439" ? "#222b2b" : c;
+    ctx.shadowColor =
+      c === "#143439" ? "rgba(0, 0, 0, 0.24)" : "rgba(6, 56, 42, 0.28)";
+    ctx.shadowBlur = 8;
+    ctx.shadowOffsetY = 2;
     ctx.beginPath();
-    ctx.roundRect(a - width / 2, b - 11, width, 22, 6);
+    ctx.roundRect(-width / 2, -hgt / 2, width, hgt, rad);
     ctx.fill();
+    ctx.shadowColor = "transparent";
     ctx.fillStyle = "white";
-    ctx.fillText(text, a, b);
-    if (edge != null) S.labels.push({ a, b, width, edge });
+    ctx.fillText(text, 0, 0.5);
+    ctx.restore();
+    if (edge != null) S.labels.push({ a, b, width, edge, angle });
   }
   let l = layer(),
     p = l.p,
@@ -124,35 +158,22 @@ export function draw(canvas) {
       let b = at(p, i + 1),
         n = dist(v, b);
       const cutAt = cut ? S.cut.find((t) => Math.floor(t) === i) : undefined;
+      const ang = edgeAngle(v, b);
       if (cutAt != null && (d.lengths !== false || S.cut.length === 1)) {
         const q = at(p, cutAt);
-        // Place each partial length on its side of the split point.
-        const vertical = Math.abs(b[1] - v[1]) > Math.abs(b[0] - v[0]);
+        // Place each partial length along its side of the split point.
         for (const end of [v, b]) {
-          let m = mix(q, end, 0.5),
-            side = Math.sign(vertical ? end[1] - q[1] : end[0] - q[0]) || 1;
-          if (vertical) {
-            m[0] += (Math.sign((b[1] - v[1]) * signed(p)) * 38) / z;
-            if (Math.abs(m[1] - q[1]) * z < 16) m[1] = q[1] + (side * 16) / z;
-          } else if (Math.abs(m[0] - q[0]) * z < 35)
-            m[0] = q[0] + (side * 35) / z;
-          label(m, length(dist(q, end)), "#006d5d", vertical ? 0 : -17);
+          let m = mix(q, end, 0.5);
+          if (dist(q, end) * z >= 34)
+            label(m, length(dist(q, end)), "#006d5d", 0, null, ang);
         }
       } else if (
         d.lengths !== false &&
         (l.closed || i < p.length - 1) &&
-        n * z > 76
+        n * z > 62
       ) {
         let m = mix(v, b, 0.5);
-        const vertical =
-          l.closed && Math.abs(b[1] - v[1]) > Math.abs(b[0] - v[0]);
-        if (vertical) {
-          const dx = Math.sign((b[1] - v[1]) * signed(p)) * 37;
-          m[0] +=
-            (Math.max(36, Math.min(w - 36, screen(m)[0] + dx)) - screen(m)[0]) /
-            z;
-        }
-        label(m, length(n), "#143439", vertical ? 0 : -14, cut ? i : null);
+        label(m, length(n), "#143439", 0, cut ? i : null, ang);
       }
       if (!cut && (i === S.active || !i || dist(v, p[i - 1]) * z > 13))
         dot(v, i === S.active ? "#e15924" : l.color, i === S.active ? 8 : 5);
@@ -162,7 +183,14 @@ export function draw(canvas) {
       let points = S.cut.map((t) => at(p, t));
       path(points, "#d74112", false, 0, 3);
       if (d.lengths !== false && points.length === 2)
-        label(mix(...points, 0.68), length(dist(...points)), "#973619");
+        label(
+          mix(...points, 0.5),
+          length(dist(...points)),
+          "#973619",
+          0,
+          null,
+          edgeAngle(points[0], points[1]),
+        );
       points.forEach((v, i) => {
         dot(v, i === S.which ? "#ea511d" : "#174b52", 10);
         label(v, "P" + (i + 1), "#963914", 24);
@@ -221,19 +249,25 @@ export function draw(canvas) {
         y = b + (b > h - 85 || (cut && b > 84 && b < h / 2) ? -54 : 54);
       S.handle = { x, y, index, pos };
       ctx.save();
-      ctx.strokeStyle = "#143f43";
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = "#f97316";
+      ctx.lineWidth = 3;
       ctx.beginPath();
       ctx.moveTo(a, b);
       ctx.lineTo(x, y);
       ctx.stroke();
       ctx.translate(x, y);
-      ctx.fillStyle = "#103f39";
+      ctx.fillStyle = "#f97316";
+      ctx.shadowColor = "rgba(249, 115, 22, 0.45)";
+      ctx.shadowBlur = 12;
+      ctx.shadowOffsetY = 3;
       ctx.strokeStyle = "white";
+      ctx.lineWidth = 2.5;
       ctx.beginPath();
       ctx.arc(0, 0, 20, 0, 7);
       ctx.fill();
+      ctx.shadowColor = "transparent";
       ctx.stroke();
+      ctx.lineWidth = 2;
       for (let k = 0; k < 4; k++) {
         ctx.rotate(Math.PI / 2);
         ctx.beginPath();
@@ -395,9 +429,15 @@ export function bind(canvas) {
         badge.action();
         return;
       }
-      let hit = S.labels.find(
-        (r) => Math.abs(a[0] - r.a) < r.width / 2 && Math.abs(a[1] - r.b) < 14,
-      );
+      let hit = S.labels.find((r) => {
+        let dx = a[0] - r.a,
+          dy = a[1] - r.b,
+          c = Math.cos(-(r.angle || 0)),
+          s = Math.sin(-(r.angle || 0));
+        let lx = dx * c - dy * s,
+          ly = dx * s + dy * c;
+        return Math.abs(lx) < r.width / 2 && Math.abs(ly) < 14;
+      });
       if (hit) {
         S.edge = hit.edge;
         S.panel = "Side distance";

@@ -1,4 +1,4 @@
-import { vectors } from "./vectors";
+import { vectors, simplifyClosed } from "./vectors";
 import * as pdf from "pdfjs-dist";
 import worker from "pdfjs-dist/build/pdf.worker.min.mjs?url";
 import { project, simple } from "./geo";
@@ -91,7 +91,7 @@ function simplify(p) {
     : [p[0], p.at(-1)];
 }
 // Flood the connected light region, then walk its exterior clockwise, ignoring text holes.
-export function trace(cv, [x, y]) {
+export function trace(cv, [x, y], tol = 1.5) {
   x = Math.floor(x);
   y = Math.floor(y);
   let X = Math.max(0, x - 1024),
@@ -138,7 +138,7 @@ export function trace(cv, [x, y]) {
     if (dir == null || path.length > 40000)
       throw Error("Complex boundary. Use manual points.");
   } while (i !== first);
-  let p = simplify([...path, path[0]]).slice(0, -1);
+  let p = simplifyClosed(path, tol);
   if (p.length > 350 || !simple(p))
     throw Error("Unclear outline. Use manual points.");
   return p;

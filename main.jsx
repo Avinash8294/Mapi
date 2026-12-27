@@ -19,6 +19,8 @@ import {
   closePlot,
   unit,
   factor,
+  lenSym,
+  areaSym,
   length,
   size,
   perimeter,
@@ -31,17 +33,28 @@ import {
   fresh,
 } from "./store";
 import { area, dist, split, at, simple } from "./geo";
+import { simplifyClosed } from "./vectors";
 import { fit, draw, bind } from "./canvas";
+import { Icon } from "./icons";
 import "./style.css";
-const B = ({ children, on, active, disabled, c = "" }) => (
+const B = ({ children, on, active, disabled, c = "", title }) => (
   <button
     className={c + (active ? " active" : "")}
     disabled={disabled}
     onClick={on}
+    title={title}
+    aria-label={title}
   >
     {children}
   </button>
 );
+const uid = () =>
+  globalThis.crypto?.randomUUID?.() ??
+  Array.from(
+    globalThis.crypto?.getRandomValues?.(new Uint8Array(16)) ??
+      Array.from({ length: 16 }, () => Math.floor(Math.random() * 256)),
+    (b) => b.toString(16).padStart(2, "0"),
+  ).join("");
 function home() {
   reset();
   S.cv = null;
@@ -114,9 +127,7 @@ function Library() {
                 let file = e.target.files[0];
                 e.target.value = "";
                 if (file)
-                  run(() =>
-                    open({ name: file.name, id: crypto.randomUUID() }, 1, file),
-                  );
+                  run(() => open({ name: file.name, id: uid() }, 1, file));
               }}
             />
           </label>
@@ -316,149 +327,251 @@ function Workspace() {
   let tool = S.mode;
   return (
     <div className="workspace">
-      <header>
-        <B on={window.goBack}>‹</B>
-        <strong>{S.item.name}</strong>
-        {S.count > 1 && (
-          <select
-            value={S.page}
-            onChange={(e) => run(() => open(S.item, +e.target.value))}
-          >
-            {Array.from({ length: S.count }, (_, i) => (
-              <option key={i} value={i + 1}>
-                Pg {i + 1}
-              </option>
-            ))}
-          </select>
-        )}
-        <B disabled={tool !== "draw"} on={() => show("Settings")}>
-          Units
-        </B>
-      </header>
-      {tool === "draw" && (
-        <div className="bar">
-          <B
-            active={d.snap}
-            on={() => {
-              d.snap = !d.snap;
-              save();
-            }}
-          >
-            Snap
-          </B>
-          <B
-            active={d.trace}
-            on={() => {
-              d.trace = !d.trace;
-              save();
-            }}
-          >
-            Trace
-          </B>
-          <B
-            active={d.other}
-            on={() => {
-              d.other = !d.other;
-              save();
-            }}
-          >
-            Layer snap
-          </B>
-          <B
-            c={d.scale ? "" : "warn"}
-            on={() => {
-              reset();
-              S.mode = "cal";
-              paint();
-            }}
-          >
-            Scale
-          </B>
-        </div>
-      )}
       <div className="stage">
         <canvas ref={c} />
-        <div className="visibility">
-          <B
-            active={d.lengths !== false}
-            on={() => {
-              d.lengths = d.lengths === false;
-              save();
-            }}
-          >
-            Lengths
+      </div>
+      <div className="top-chrome">
+        <header title={S.item.name}>
+          <B c="icon-btn" title="Back" on={window.goBack}>
+            {Icon.back}
           </B>
-          <B
-            active={d.areas !== false}
-            on={() => {
-              d.areas = d.areas === false;
-              save();
-            }}
-          >
-            Areas
-          </B>
-        </div>
-        {S.net && <span className="vector">Vector PDF</span>}
-        <button className="fit" on={fit}>
-          ⛶ Fit
-        </button>
+          <div className="head-title">
+            <strong>{S.item.name}</strong>
+            <span className="head-sub">
+              {S.net ? "Vector PDF" : S.count > 1 ? "Page " + S.page : "Map"}
+            </span>
+          </div>
+          <div className="head-metrics">
+            <div>
+              <small>{l.closed ? "PERIMETER" : "LENGTH"}</small>
+              <b>{length(perimeter(l))}</b>
+            </div>
+            <div>
+              <small>AREA</small>
+              <b>{l.closed ? size(p) : "—"}</b>
+            </div>
+          </div>
+          {S.count > 1 && (
+            <select
+              value={S.page}
+              onChange={(e) => run(() => open(S.item, +e.target.value))}
+            >
+              {Array.from({ length: S.count }, (_, i) => (
+                <option key={i} value={i + 1}>
+                  Pg {i + 1}
+                </option>
+              ))}
+            </select>
+          )}
+        </header>
+        {tool === "draw" && (
+          <div className="layer-bar">
+            <B
+              c="icon-btn layer-open-btn"
+              title={"Layers · " + d.layers.length}
+              on={() => show("Layers")}
+            >
+              {Icon.layers}
+              <span className="sr-only">Layers · {d.layers.length}</span>
+            </B>
+            <span className="bar-sep" aria-hidden="true" />
+            <div className="layer-chips">
+              {d.layers.map((o, i) => (
+                <B
+                  key={i}
+                  c="layer-chip"
+                  active={i === d.index}
+                  title={o.name}
+                  on={() => {
+                    d.index = i;
+                    S.active = null;
+                    save();
+                  }}
+                >
+                  {i + 1}
+                </B>
+              ))}
+              <B c="layer-chip layer-add" title="Add layer" on={add}>
+                {Icon.plus}
+                <span className="sr-only">＋ Layer</span>
+              </B>
+            </div>
+            <span className="bar-sep" aria-hidden="true" />
+            <B
+              c="icon-btn layer-del"
+              title="Delete layer"
+              disabled={l.lock}
+              on={() => {
+                if (confirm("Delete selected layer?"))
+                  change(() => {
+                    d.layers.splice(d.index, 1);
+                    if (!d.layers.length) d.layers.push(fresh(0));
+                    d.index = 0;
+                    S.active = null;
+                  });
+              }}
+            >
+              {Icon.trash}
+              <span className="sr-only">Delete layer</span>
+            </B>
+            <span className="bar-sep" aria-hidden="true" />
+            <B
+              c="icon-btn"
+              title={l.visible ? "Hide layer" : "Show layer"}
+              on={() => {
+                l.visible = !l.visible;
+                save();
+              }}
+            >
+              {l.visible ? Icon.eye : Icon.eyeOff}
+            </B>
+            <span className="bar-sep" aria-hidden="true" />
+            <B
+              c="icon-btn"
+              title="Global settings"
+              on={() => show("Settings")}
+            >
+              {Icon.sliders}
+            </B>
+          </div>
+        )}
+        {tool === "draw" && (
+          <div className="stage-tools">
+            <div className="bar">
+              <B
+                c="icon-btn"
+                title="Snap"
+                active={d.snap}
+                on={() => {
+                  d.snap = !d.snap;
+                  save();
+                }}
+              >
+                {Icon.magnet}
+                <span className="sr-only">Snap</span>
+              </B>
+              <B
+                c="icon-btn"
+                title="Trace"
+                active={d.trace}
+                on={() => {
+                  d.trace = !d.trace;
+                  save();
+                }}
+              >
+                {Icon.polygon}
+                <span className="sr-only">Trace</span>
+              </B>
+            </div>
+            <div className="visibility">
+              <B
+                c="icon-btn"
+                title="Lengths"
+                active={d.lengths !== false}
+                on={() => {
+                  d.lengths = d.lengths === false;
+                  save();
+                }}
+              >
+                {Icon.dimension}
+                <span className="sr-only">Lengths</span>
+              </B>
+              <B
+                c="icon-btn"
+                title="Areas"
+                active={d.areas !== false}
+                on={() => {
+                  d.areas = d.areas === false;
+                  save();
+                }}
+              >
+                {Icon.areaBadge}
+                <span className="sr-only">Areas</span>
+              </B>
+            </div>
+            <button className="fit icon-btn" title="Fit" aria-label="Fit" on={fit}>
+              {Icon.fit}
+              <span className="sr-only">Fit</span>
+            </button>
+          </div>
+        )}
+        {tool !== "draw" && (
+          <div className="stage-tools">
+            <div className="visibility">
+              <B
+                c="icon-btn"
+                title="Lengths"
+                active={d.lengths !== false}
+                on={() => {
+                  d.lengths = d.lengths === false;
+                  save();
+                }}
+              >
+                {Icon.dimension}
+                <span className="sr-only">Lengths</span>
+              </B>
+              <B
+                c="icon-btn"
+                title="Areas"
+                active={d.areas !== false}
+                on={() => {
+                  d.areas = d.areas === false;
+                  save();
+                }}
+              >
+                {Icon.areaBadge}
+                <span className="sr-only">Areas</span>
+              </B>
+            </div>
+            <button className="fit icon-btn" title="Fit" aria-label="Fit" on={fit}>
+              {Icon.fit}
+              <span className="sr-only">Fit</span>
+            </button>
+          </div>
+        )}
       </div>
       <footer>
         {tool === "follow" ? (
-          <Follow />
+          <div className="sheet-card">
+            <Follow />
+          </div>
         ) : tool === "split" ? (
-          <Split />
+          <div className="sheet-card">
+            <Split />
+          </div>
         ) : tool === "cal" ? (
-          <div className="row">
-            <b>Tap known point {Math.min(2, S.cal.length + 1)} of 2</b>
-            <B on={reset}>Cancel</B>
+          <div className="sheet-card">
+            <div className="row">
+              <b>Tap known point {Math.min(2, S.cal.length + 1)} of 2</b>
+              <B on={reset}>Cancel</B>
+            </div>
           </div>
         ) : (
           <>
-            <div className="row">
-              <strong style={{ color: l.color }}>{l.name}</strong>
-              <B on={() => show("Layers")}>Layers · {d.layers.length}</B>
-              <B c="primary" on={add}>
-                ＋ Layer
-              </B>
-            </div>
-            <div className="metrics">
-              <div>
-                <small>{l.closed ? "PERIMETER" : "LENGTH"}</small>
-                <b>{length(perimeter(l))}</b>
-              </div>
-              <div>
-                <small>AREA</small>
-                <b>{l.closed ? size(p) : "—"}</b>
-              </div>
-            </div>
             {l.others?.length > 0 && editable && (
-              <div className="row">
-                <label>
-                  <input
-                    type="checkbox"
-                    checked={!!l.fixArea}
-                    onChange={(e) => {
-                      l.fixArea = e.target.checked;
-                      save();
-                    }}
-                  />{" "}
-                  Fix area
-                </label>
-                <small>
-                  {l.others.length + 1} linked parts ·{" "}
-                  {l.fixArea ? size(p) : "Drag a shared point"}
-                </small>
-              </div>
+              <label className="fix-pill">
+                <input
+                  type="checkbox"
+                  checked={!!l.fixArea}
+                  onChange={(e) => {
+                    l.fixArea = e.target.checked;
+                    save();
+                  }}
+                />
+                {Icon.lock}
+                <span>Fix area</span>
+              </label>
             )}
-            <small>
+            <small className="hint-line">
               {!editable
                 ? "Show and unlock layer to edit"
                 : !d.scale
                   ? "Set scale with a known distance"
                   : l.closed
                     ? l.others?.length
-                      ? "Tap a part to select · Split again"
+                      ? l.fixArea
+                        ? l.others.length + 1 + " linked parts · " + size(p)
+                        : "Tap a part to select · Split again"
                       : "Drag corners · Tap an edge to add a point"
                     : d.trace && !p.length
                       ? "Tap inside a plot to trace"
@@ -466,14 +579,30 @@ function Workspace() {
                         ? "Tap point 1 to close"
                         : "Tap corners · Pinch to zoom"}
             </small>
-            <div className="row">
-              <B disabled={!S.past.length} on={() => undo()}>
-                Undo
-              </B>
-              <B disabled={!S.future.length} on={() => undo(true)}>
-                Redo
-              </B>
+            <div className="dock">
               <B
+                c="icon-btn"
+                title="Undo"
+                disabled={!S.past.length}
+                on={() => undo()}
+              >
+                {Icon.undo}
+                <span className="sr-only">Undo</span>
+              </B>
+              <span className="dock-sep" aria-hidden="true" />
+              <B
+                c="icon-btn"
+                title="Redo"
+                disabled={!S.future.length}
+                on={() => undo(true)}
+              >
+                {Icon.redo}
+                <span className="sr-only">Redo</span>
+              </B>
+              <span className="dock-sep" aria-hidden="true" />
+              <B
+                c="icon-btn danger-btn"
+                title="Remove point"
                 disabled={!editable || S.active == null}
                 on={() => {
                   const next = withoutVertex(l, S.active);
@@ -489,24 +618,34 @@ function Workspace() {
                   });
                 }}
               >
-                − Point
+                {Icon.trash}
+                <span className="sr-only">− Point</span>
               </B>
-              {l.closed && (
-                <B
-                  disabled={!l.visible}
-                  on={() => {
-                    reset();
-                    S.mode = "follow";
-                    paint();
-                  }}
-                >
-                  Along
-                </B>
+              {/* Along button hidden for now; feature code preserved */}
+              {false && l.closed && (
+                <>
+                  <span className="dock-sep" aria-hidden="true" />
+                  <B
+                    c="icon-btn"
+                    title="Along"
+                    disabled={!l.visible}
+                    on={() => {
+                      reset();
+                      S.mode = "follow";
+                      paint();
+                    }}
+                  >
+                    {Icon.along}
+                    <span className="sr-only">Along</span>
+                  </B>
+                </>
               )}
+              <span className="dock-sep" aria-hidden="true" />
               {l.closed ? (
                 <B
+                  c="icon-btn primary"
+                  title="Split"
                   disabled={!editable}
-                  c="primary"
                   on={() => {
                     if (!d.scale) return msg("Set scale first");
                     reset();
@@ -514,15 +653,18 @@ function Workspace() {
                     paint();
                   }}
                 >
-                  Split
+                  {Icon.split}
+                  <span className="sr-only">Split</span>
                 </B>
               ) : (
                 <B
+                  c="icon-btn primary"
+                  title="Close"
                   disabled={!editable || p.length < 3}
-                  c="primary"
                   on={closePlot}
                 >
-                  Close
+                  {Icon.check}
+                  <span className="sr-only">Close</span>
                 </B>
               )}
             </div>
@@ -681,10 +823,26 @@ function Panel() {
     p = l.p,
     title = S.panel;
   const [edge, setEdge] = useState(S.edge || 0),
-    [kind, setKind] = useState("length");
+    [kind, setKind] = useState("length"),
+    [tol, setTol] = useState(S.traceTol);
   const side = title === "Side distance",
     fix = title === "Set area",
     units = title === "Settings";
+  function applyTol() {
+    S.traceTol = tol;
+    localStorage.traceTol = String(tol);
+    if (l.visible && !l.lock && l.closed && l.p.length > 3 && !l.others?.length) {
+      const next = simplifyClosed(l.p, tol);
+      change(() => {
+        l.p = next;
+        S.active = null;
+      });
+      msg("Saved · " + next.length + " points");
+    } else {
+      msg("Trace threshold saved (" + tol.toFixed(1) + " px)");
+    }
+    show("");
+  }
   function submit(e) {
     e.preventDefault();
     let f = new FormData(e.target),
@@ -705,10 +863,15 @@ function Panel() {
         return;
       }
     } else if (units) {
-      let name = f.get("name").trim();
+      let name = f.get("name").trim(),
+        sym = (f.get("symbol") || "").trim();
       if (!name || name in S.units[kind]) return msg("Choose a new unit name");
       S.units[kind][name] = v;
       localStorage.units = JSON.stringify(S.units);
+      if (!S.unitSymbols) S.unitSymbols = { length: {}, area: {} };
+      if (!S.unitSymbols[kind]) S.unitSymbols[kind] = {};
+      if (sym) S.unitSymbols[kind][name] = sym;
+      localStorage.unitSymbols = JSON.stringify(S.unitSymbols);
       d[kind === "area" ? "au" : "lu"] = name;
       save();
     } else {
@@ -751,36 +914,130 @@ function Panel() {
           <form onSubmit={submit}>
             {units && (
               <>
-                {[
-                  ["length", "lu"],
-                  ["area", "au"],
-                ].map(([k, key]) => (
-                  <label key={k} className="row">
-                    {k}
-                    <select
-                      value={d[key]}
-                      onChange={(e) => {
-                        d[key] = e.target.value;
+                <div className="setting-box">
+                  <div className="row setting-actions">
+                    <B
+                      c="setting-btn"
+                      active={d.other}
+                      on={() => {
+                        d.other = !d.other;
                         save();
                       }}
                     >
-                      {Object.keys(S.units[k]).map((u) => (
-                        <option key={u}>{u}</option>
-                      ))}
-                    </select>
-                  </label>
-                ))}
+                      {Icon.layersnap}
+                      <span>Layer snap</span>
+                    </B>
+                    <B
+                      c={"setting-btn " + (d.scale ? "" : "warn")}
+                      on={() => {
+                        reset();
+                        S.mode = "cal";
+                        paint();
+                      }}
+                    >
+                      {Icon.dimension}
+                      <span>Scale</span>
+                    </B>
+                  </div>
+                </div>
+                <div className="setting-box">
+                  <div className="row">
+                    <b>Trace point threshold</b>
+                    <span className="badge-val">
+                      {tol.toFixed(1)} px
+                    </span>
+                  </div>
+                  <div className="row">
+                    <input
+                      type="range"
+                      min="0"
+                      max="15"
+                      step="0.5"
+                      value={tol}
+                      onChange={(e) => setTol(+e.target.value)}
+                    />
+                  </div>
+                  <small>
+                    Higher value = fewer points on straight edges when tracing
+                    (0 = keep all points).
+                  </small>
+                  {tol !== S.traceTol && (
+                    <button
+                      type="button"
+                      className="tol-apply"
+                      onClick={applyTol}
+                    >
+                      Save &amp; Apply
+                    </button>
+                  )}
+                </div>
+                {[
+                  ["length", "lu"],
+                  ["area", "au"],
+                ].map(([k, key]) => {
+                  const symVal =
+                    k === "length" ? lenSym(d[key]) : areaSym(d[key]);
+                  return (
+                    <div key={k} className="unit-row">
+                      <label className="row">
+                        <span className="unit-label">{k}</span>
+                        <select
+                          value={d[key]}
+                          onChange={(e) => {
+                            d[key] = e.target.value;
+                            save();
+                          }}
+                        >
+                          {Object.keys(S.units[k]).map((u) => (
+                            <option key={u} value={u}>
+                              {u}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                      <label className="row unit-sym-row">
+                        <small>Symbol</small>
+                        <input
+                          type="text"
+                          className="sym-input"
+                          maxLength="8"
+                          value={S.unitSymbols?.[k]?.[d[key]] ?? ""}
+                          placeholder={symVal}
+                          onChange={(e) => {
+                            if (!S.unitSymbols)
+                              S.unitSymbols = { length: {}, area: {} };
+                            if (!S.unitSymbols[k]) S.unitSymbols[k] = {};
+                            const val = e.target.value;
+                            if (val.trim()) S.unitSymbols[k][d[key]] = val;
+                            else delete S.unitSymbols[k][d[key]];
+                            localStorage.unitSymbols = JSON.stringify(
+                              S.unitSymbols,
+                            );
+                            paint();
+                          }}
+                        />
+                      </label>
+                    </div>
+                  );
+                })}
                 <h4>Add custom unit</h4>
                 <select value={kind} onChange={(e) => setKind(e.target.value)}>
                   <option>length</option>
                   <option>area</option>
                 </select>
-                <input
-                  required
-                  name="name"
-                  maxLength="14"
-                  placeholder="Unit name"
-                />
+                <div className="row custom-unit-row">
+                  <input
+                    required
+                    name="name"
+                    maxLength="14"
+                    placeholder="Unit name"
+                  />
+                  <input
+                    name="symbol"
+                    maxLength="8"
+                    placeholder="Symbol (e.g. ft, D)"
+                  />
+                </div>
               </>
             )}
             {side && (

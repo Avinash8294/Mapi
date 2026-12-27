@@ -23,6 +23,12 @@ export const S = {
     localStorage.units ||
       '{"length":{"ft":1,"m":3.280839895,"Link":0.66},"area":{"Dismil":435.6,"ft²":1,"m²":10.763910417,"Acre":43560}}',
   ),
+  unitSymbols: JSON.parse(
+    localStorage.unitSymbols || '{"length":{},"area":{}}',
+  ),
+  traceTol: Number.isFinite(Number(localStorage.traceTol)) && localStorage.traceTol != null
+    ? Number(localStorage.traceTol)
+    : 1.5,
   step: 0.1,
 };
 export const colors = ["#007e70", "#c84d22", "#3659ce", "#8b3cb2", "#b62960"];
@@ -160,14 +166,16 @@ export function add() {
   });
 }
 export const unit = () => S.units.length[S.d.lu],
-  factor = () => S.units.area[S.d.au];
+  factor = () => S.units.area[S.d.au],
+  lenSym = (u = S.d.lu) => S.unitSymbols?.length?.[u] || u,
+  areaSym = (u = S.d.au) => S.unitSymbols?.area?.[u] || u;
 export const length = (d) =>
   S.d.scale
-    ? ((d * S.d.scale) / unit()).toFixed(2) + " " + S.d.lu
+    ? ((d * S.d.scale) / unit()).toFixed(2) + " " + lenSym()
     : d.toFixed(1) + " px";
 export const size = (p) =>
   S.d.scale
-    ? ((area(p) * S.d.scale ** 2) / factor()).toFixed(4) + " " + S.d.au
+    ? ((area(p) * S.d.scale ** 2) / factor()).toFixed(4) + " " + areaSym()
     : "Set scale";
 export const perimeter = (l) =>
   l.p.reduce(
@@ -263,7 +271,9 @@ export function tap(q) {
   }
   if (S.d.trace && !p.length) {
     try {
-      S.preview = S.net ? S.net.trace(q) : trace(S.cv, q);
+      S.preview = S.net
+        ? S.net.trace(q, S.traceTol)
+        : trace(S.cv, q, S.traceTol);
       show("Check trace");
     } catch (e) {
       msg(e.message);
