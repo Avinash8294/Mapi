@@ -54,6 +54,10 @@ try {
   await click("Split");
   await click("Length");
   await number("26.4");
+  assert.match(
+    await p.locator("footer small").innerText(),
+    /26.40 ft.*39.60 ft/,
+  );
   await tap(160, 422);
   await tap(120, 340);
   assert.match(
@@ -78,6 +82,10 @@ try {
   await p.screenshot({ path: "../split.png" });
   assert.match(await p.locator("footer").innerText(), /4.8000 Dismil/);
   await click("Split");
+  assert.equal(
+    await p.getByRole("checkbox", { name: "Fix area" }).isChecked(),
+    true,
+  );
   await click("Undo");
   await click("Redo");
   await p.reload();

@@ -1,3 +1,4 @@
+import { withoutVertex, assign } from "./joined";
 import React, { useLayoutEffect, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import {
@@ -174,7 +175,7 @@ function stepButton(n, text) {
 function Split() {
   let p = layer().p,
     parts = S.cut.length === 2 && split(p, ...S.cut),
-    t = S.cut[S.which];
+    t = S.cut[S.which] ?? S.cut[0];
   return (
     <>
       <div className="row">
@@ -255,7 +256,9 @@ function Split() {
             (Math.floor(t) + 1) +
             " · " +
             length(dist(at(p, t), at(p, Math.floor(t)))) +
-            " from start"}
+            " from start · " +
+            length(dist(at(p, t), at(p, Math.floor(t) + 1))) +
+            " to end"}
       </small>
     </>
   );
@@ -429,6 +432,25 @@ function Workspace() {
                 <b>{l.closed ? size(p) : "—"}</b>
               </div>
             </div>
+            {l.others?.length > 0 && editable && (
+              <div className="row">
+                <label>
+                  <input
+                    type="checkbox"
+                    checked={!!l.fixArea}
+                    onChange={(e) => {
+                      l.fixArea = e.target.checked;
+                      save();
+                    }}
+                  />{" "}
+                  Fix area
+                </label>
+                <small>
+                  {l.others.length + 1} linked parts ·{" "}
+                  {l.fixArea ? size(p) : "Drag a shared point"}
+                </small>
+              </div>
+            )}
             <small>
               {!editable
                 ? "Show and unlock layer to edit"
@@ -454,10 +476,15 @@ function Workspace() {
               <B
                 disabled={!editable || S.active == null}
                 on={() => {
-                  let a = p.filter((_, i) => i !== S.active);
-                  if (l.closed && !simple(a)) return msg("Invalid outline");
+                  const next = withoutVertex(l, S.active);
+                  if (!next)
+                    return msg(
+                      "Keep split endpoints, junctions and valid outlines",
+                    );
+                  if (l.fixArea && Math.abs(area(p) - area(next[0])) > 1e-7)
+                    return msg("Uncheck Fix area to remove this bend");
                   change(() => {
-                    l.p = a;
+                    assign(l, next);
                     S.active = null;
                   });
                 }}

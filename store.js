@@ -1,3 +1,4 @@
+import { join } from "./joined";
 import { inside } from "./vectors";
 import { get, set, del, keys } from "idb-keyval";
 import { render, trace, snap } from "./map";
@@ -85,6 +86,7 @@ export async function open(item, page = 1, file) {
       base: true,
       alpha: 100,
     };
+  d.layers.forEach(join);
   Object.assign(S, {
     item,
     page,
@@ -180,7 +182,7 @@ export function align(q) {
   if (d.other)
     for (let obj of d.layers)
       for (let l of [obj, ...(obj.others || []).map((p) => ({ ...obj, p }))]) {
-        if (l === layer() || !l.visible || !l.p.length) continue;
+        if (obj === layer() || !l.visible || !l.p.length) continue;
         for (let v of l.p)
           if (dist(q, v) < best) {
             out = v;
@@ -279,6 +281,7 @@ export function tap(q) {
     if (simple(a))
       change(() => {
         l.p = a;
+        join(l);
         S.active = j;
       });
   } else if (!p.length || dist(v, p.at(-1)) > 1e-5)
@@ -332,6 +335,7 @@ export function nudge(direction) {
 }
 export function selectPart(j) {
   let l = layer();
+  l.fixArea = false;
   [l.p, l.others[j]] = [l.others[j], l.p];
   S.active = null;
   save();
@@ -350,6 +354,8 @@ export function saveSplit() {
   change(() => {
     l.p = parts[S.part];
     l.others = [...(l.others || []), parts[1 - S.part]];
+    join(l);
+    l.fixArea = !!S.lock;
     reset();
   });
 }

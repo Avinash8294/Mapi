@@ -29,7 +29,7 @@ const cross = (a, b, c) =>
 export const signed = (p) =>
   p.reduce((s, b, i) => s + cross(p[0], b, p[(i + 1) % p.length]), 0) / 2;
 export const area = (p) => Math.abs(signed(p));
-function hit(a, b, c, d) {
+export function hit(a, b, c, d) {
   return (
     (cross(a, b, c) * cross(a, b, d) < 0 &&
       cross(c, d, a) * cross(c, d, b) < 0) ||
