@@ -168,7 +168,7 @@ export function draw(canvas) {
           let b = at(r, i + 1),
             n = dist(v, b);
           if (
-            d.lengths !== false &&
+            o.showLengths !== false &&
             (o.closed || i < r.length - 1) &&
             n * z > 62
           ) {
@@ -196,7 +196,7 @@ export function draw(canvas) {
         n = dist(v, b);
       const cutAt = cut ? S.cut.find((t) => Math.floor(t) === i) : undefined;
       const ang = edgeAngle(v, b);
-      if (cutAt != null && (d.lengths !== false || S.cut.length === 1)) {
+      if (cutAt != null && (l.showLengths !== false || S.cut.length === 1)) {
         const q = at(p, cutAt);
         // Place each partial length along its side of the split point.
         for (const end of [v, b]) {
@@ -205,7 +205,7 @@ export function draw(canvas) {
             label(m, length(dist(q, end)), "#006d5d", 0, null, ang);
         }
       } else if (
-        d.lengths !== false &&
+        l.showLengths !== false &&
         (l.closed || i < p.length - 1) &&
         n * z > 62
       ) {
@@ -219,7 +219,7 @@ export function draw(canvas) {
     if (cut) {
       let points = S.cut.map((t) => at(p, t));
       path(points, "#d74112", false, 0, 3);
-      if (d.lengths !== false && points.length === 2)
+      if (l.showLengths !== false && points.length === 2)
         label(
           mix(...points, 0.5),
           length(dist(...points)),
@@ -249,7 +249,7 @@ export function draw(canvas) {
     dot(d.geo.p1, "#0284c7", 5);
     dot(d.geo.p2, "#0284c7", 5);
   }
-  if (d.areas !== false && d.scale && S.mode !== "cal") {
+  if (d.scale && S.mode !== "cal") {
     function badge(poly, color, action) {
       const v = center(poly),
         [a, b] = screen(v),
@@ -269,7 +269,8 @@ export function draw(canvas) {
       if (action) S.areaHits.push({ a, b, width: width * k, action });
     }
     for (let o of [...d.layers.filter((o) => o !== l), l]) {
-      if (!o.visible || !o.closed || (cut && o !== l)) continue;
+      if (!o.visible || !o.closed || o.showAreas === false || (cut && o !== l))
+        continue;
       for (let [j, r] of (o.others || []).entries())
         badge(
           r,
@@ -331,8 +332,12 @@ export function draw(canvas) {
   }
   if (S.lens) {
     let [a, b] = S.lens,
-      cx = a < w / 2 ? w - 58 : 58,
-      cy = 60;
+      topChrome = canvas
+        .closest(".workspace")
+        ?.querySelector(".top-chrome")
+        ?.getBoundingClientRect().bottom,
+      cx = a < w / 2 ? w - 60 : 60,
+      cy = Math.min(h - 60, (topChrome || 168) + 60);
     ctx.save();
     ctx.beginPath();
     ctx.arc(cx, cy, 48, 0, 7);

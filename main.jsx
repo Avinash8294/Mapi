@@ -768,71 +768,62 @@ function Workspace() {
                 {Icon.polygon}
                 <span className="sr-only">Trace</span>
               </B>
-            </div>
-            <div className="visibility">
+              <span className="bar-sep" aria-hidden="true" />
               <B
-                c="icon-btn"
-                title="Lengths"
-                active={d.lengths !== false}
+                c="icon-btn txt-icon"
+                title="Lengths (current layer)"
+                active={l.showLengths !== false}
                 on={() => {
-                  d.lengths = d.lengths === false;
+                  l.showLengths = l.showLengths === false;
                   save();
                 }}
               >
-                {Icon.dimension}
+                <span>L</span>
                 <span className="sr-only">Lengths</span>
               </B>
               <B
-                c="icon-btn"
-                title="Areas"
-                active={d.areas !== false}
+                c="icon-btn txt-icon"
+                title="Areas (current layer)"
+                active={l.showAreas !== false}
                 on={() => {
-                  d.areas = d.areas === false;
+                  l.showAreas = l.showAreas === false;
                   save();
                 }}
               >
-                {Icon.areaBadge}
+                <span>A</span>
                 <span className="sr-only">Areas</span>
               </B>
             </div>
-            <button className="fit icon-btn" title="Fit" aria-label="Fit" on={fit}>
-              {Icon.fit}
-              <span className="sr-only">Fit</span>
-            </button>
           </div>
         )}
         {tool !== "draw" && (
           <div className="stage-tools">
             <div className="visibility">
               <B
-                c="icon-btn"
-                title="Lengths"
-                active={d.lengths !== false}
+                c="icon-btn txt-icon"
+                title="Lengths (current layer)"
+                active={l.showLengths !== false}
                 on={() => {
-                  d.lengths = d.lengths === false;
+                  l.showLengths = l.showLengths === false;
                   save();
                 }}
               >
-                {Icon.dimension}
+                <span>L</span>
                 <span className="sr-only">Lengths</span>
               </B>
               <B
-                c="icon-btn"
-                title="Areas"
-                active={d.areas !== false}
+                c="icon-btn txt-icon"
+                title="Areas (current layer)"
+                active={l.showAreas !== false}
                 on={() => {
-                  d.areas = d.areas === false;
+                  l.showAreas = l.showAreas === false;
                   save();
                 }}
               >
-                {Icon.areaBadge}
+                <span>A</span>
                 <span className="sr-only">Areas</span>
               </B>
             </div>
-            <button className="fit icon-btn" title="Fit" aria-label="Fit" on={fit}>
-              {Icon.fit}
-              <span className="sr-only">Fit</span>
-            </button>
           </div>
         )}
       </div>
@@ -1635,11 +1626,7 @@ function CompatibilityGate({ onUnlock }) {
           Ｂ
         </button>
         <h2>Not compatible</h2>
-        <p>
-          {exited
-            ? "This app is not compatible with your device."
-            : `This app is not compatible with your device. Exiting in ${secs}s…`}
-        </p>
+        <p>This app is not compatible with your device.</p>
       </div>
     </div>
   );

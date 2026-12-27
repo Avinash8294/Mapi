@@ -78,7 +78,6 @@ function getTile(layerIdx, z, x, y, onLoad) {
   const existing = tileCache.get(key);
   if (existing) return existing.ok ? existing.img : null;
   const entry = { img: new Image(), ok: false };
-  entry.img.crossOrigin = "anonymous";
   entry.img.onload = () => {
     entry.ok = true;
     onLoad?.();

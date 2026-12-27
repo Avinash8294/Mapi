@@ -63,15 +63,10 @@ input,
   min-height: 40px;
   touch-action: manipulation;
   cursor: pointer;
-  transition:
-    filter 0.14s ease,
-    transform 0.12s ease,
-    box-shadow 0.14s ease,
-    background 0.14s ease;
 }
 
 button:active {
-  filter: brightness(0.92);
+  filter: none;
 }
 
 button:disabled {
@@ -602,6 +597,19 @@ canvas {
   color: var(--emerald-deep);
   padding: 0 6px 0 4px;
   border-right: 1px solid rgba(14, 61, 51, 0.14);
+}
+
+.txt-icon {
+  font-size: 15px;
+  font-weight: 800;
+  letter-spacing: -0.2px;
+}
+
+.mag-btn.active {
+  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+  color: white;
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: var(--shadow-emerald);
 }
 
 .bar-sep,
@@ -1193,6 +1201,14 @@ footer > * {
   border: 1px solid rgba(14, 61, 51, 0.1);
 }
 
+.sheet-card .row button.primary,
+.sheet-card .row button.active {
+  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+  color: white;
+  border-color: rgba(255, 255, 255, 0.35);
+  box-shadow: var(--shadow-emerald);
+}
+
 .layer-strip {
   display: flex;
   align-items: center;
@@ -1550,14 +1566,14 @@ footer > * {
   button:enabled:hover,
   select:hover,
   .import:hover {
-    filter: brightness(0.95);
-    transform: translateY(-1px);
+    filter: brightness(0.96);
   }
 }
 
 button:enabled:active,
 .import:active {
-  transform: scale(0.96);
+  transform: none;
+  filter: none;
 }
 
 button:focus-visible {

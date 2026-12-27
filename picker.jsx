@@ -17,7 +17,6 @@ function getTile(layerIdx, z, x, y, onLoad) {
   const hit = cache.get(key);
   if (hit) return hit.ok ? hit.img : null;
   const entry = { img: new Image(), ok: false };
-  entry.img.crossOrigin = "anonymous";
   entry.img.onload = () => {
     entry.ok = true;
     onLoad?.();

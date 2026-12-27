@@ -203,6 +203,13 @@ export const Icon = {
       <path d="M20 20l-4.2-4.2" />
     </svg>
   ),
+  magnifier: (
+    <svg {...base} width={20} height={20}>
+      <circle cx="10.5" cy="10.5" r="6.5" />
+      <path d="M15.5 15.5L20 20" />
+      <path d="M10.5 7.5v6M7.5 10.5h6" strokeWidth={1.6} />
+    </svg>
+  ),
   close: (
     <svg {...base} width={16} height={16} strokeWidth={2.2}>
       <path d="M18 6L6 18M6 6l12 12" />
