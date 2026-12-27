@@ -26,6 +26,7 @@ import {
   perimeter,
   moveCut,
   nudge,
+  nudgePoint,
   saveSplit,
   choose,
   selectPart,
@@ -314,8 +315,75 @@ function Follow() {
     </>
   );
 }
+function MovePad({ close }) {
+  const hold = (dx, dy) => {
+    let stop = () => {
+      clearTimeout(S.delay);
+      clearInterval(S.repeat);
+    };
+    return {
+      onPointerDown: (e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        stop();
+        nudgePoint(dx, dy, S.step);
+        S.delay = setTimeout(
+          () => (S.repeat = setInterval(() => nudgePoint(dx, dy, S.step), 95)),
+          380,
+        );
+      },
+      onLostPointerCapture: stop,
+      onPointerCancel: stop,
+      onPointerUp: stop,
+    };
+  };
+  return (
+    <div className="move-pad">
+      <div className="move-pad-head">
+        <b>Move point {S.active + 1}</b>
+        <select
+          value={S.step}
+          onChange={(e) => {
+            S.step = +e.target.value;
+            paint();
+          }}
+        >
+          {[0.05, 0.1, 0.5, 1, 5].map((v) => (
+            <option key={v} value={v}>
+              {v} {S.d.scale ? S.d.lu : "px"}
+            </option>
+          ))}
+        </select>
+        <button className="icon-btn pad-close" title="Close" onClick={close}>
+          {Icon.close}
+        </button>
+      </div>
+      <div className="dpad">
+        <span />
+        <button className="dpad-btn" aria-label="Move up" {...hold(0, -1)}>
+          ▲
+        </button>
+        <span />
+        <button className="dpad-btn" aria-label="Move left" {...hold(-1, 0)}>
+          ◀
+        </button>
+        <span className="dpad-center" aria-hidden="true">
+          {Icon.move}
+        </span>
+        <button className="dpad-btn" aria-label="Move right" {...hold(1, 0)}>
+          ▶
+        </button>
+        <span />
+        <button className="dpad-btn" aria-label="Move down" {...hold(0, 1)}>
+          ▼
+        </button>
+        <span />
+      </div>
+    </div>
+  );
+}
 function Workspace() {
   let c = useRef(),
+    [showPad, setShowPad] = useState(false),
     d = S.d,
     l = layer(),
     p = l.p,
@@ -579,6 +647,9 @@ function Workspace() {
                         ? "Tap point 1 to close"
                         : "Tap corners · Pinch to zoom"}
             </small>
+            {showPad && editable && S.active != null && (
+              <MovePad close={() => setShowPad(false)} />
+            )}
             <div className="dock">
               <B
                 c="icon-btn"
@@ -598,6 +669,17 @@ function Workspace() {
               >
                 {Icon.redo}
                 <span className="sr-only">Redo</span>
+              </B>
+              <span className="dock-sep" aria-hidden="true" />
+              <B
+                c="icon-btn"
+                title="Move point"
+                active={showPad && editable && S.active != null}
+                disabled={!editable || S.active == null}
+                on={() => setShowPad((v) => !v)}
+              >
+                {Icon.move}
+                <span className="sr-only">Move point</span>
               </B>
               <span className="dock-sep" aria-hidden="true" />
               <B

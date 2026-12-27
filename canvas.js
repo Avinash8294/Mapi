@@ -150,6 +150,35 @@ export function draw(canvas) {
   let parts = cut && S.cut.length === 2 ? split(p, ...S.cut) : null;
   if (parts) path(parts[S.part], "#ffb739", true, 0.36, 2);
   if (S.preview) path(S.preview, "#008d70", true, 0.3, 3);
+  if (S.mode !== "cal") {
+    for (let o of d.layers) {
+      if (o === l || !o.visible) continue;
+      ctx.save();
+      ctx.globalAlpha = 0.82;
+      for (let r of [o.p, ...(o.others || [])]) {
+        r.forEach((v, i) => {
+          let b = at(r, i + 1),
+            n = dist(v, b);
+          if (
+            d.lengths !== false &&
+            (o.closed || i < r.length - 1) &&
+            n * z > 62
+          ) {
+            label(
+              mix(v, b, 0.5),
+              length(n),
+              "#435954",
+              0,
+              null,
+              edgeAngle(v, b),
+            );
+          }
+          if (!i || dist(v, r[i - 1]) * z > 13) dot(v, o.color, 4);
+        });
+      }
+      ctx.restore();
+    }
+  }
   if (S.mode === "follow") {
     if (S.cut.length === 2) path(arc(p, ...S.cut), "#f65a18", false, 0, 5);
     for (let t of S.cut) dot(at(p, t), "#d64900", 7);

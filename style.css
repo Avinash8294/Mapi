@@ -894,6 +894,90 @@ footer > * {
   border: 1px solid rgba(255, 255, 255, 0.8);
 }
 
+.move-pad {
+  align-self: center;
+  width: min(260px, calc(100% - 24px));
+  padding: 10px 12px 12px;
+  border-radius: 22px;
+  background: var(--glass-light-solid);
+  border: 1px solid rgba(255, 255, 255, 0.94);
+  box-shadow: var(--shadow-light);
+  backdrop-filter: blur(18px) saturate(145%);
+  -webkit-backdrop-filter: blur(18px) saturate(145%);
+}
+
+.move-pad-head {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 8px;
+}
+
+.move-pad-head b {
+  flex: 1;
+  font-size: 12.5px;
+  color: var(--emerald-deep);
+  white-space: nowrap;
+}
+
+.move-pad-head select {
+  min-height: 30px;
+  padding: 3px 6px;
+  font-size: 12px;
+  border-radius: 9px;
+  background: rgba(5, 150, 105, 0.1);
+  color: var(--emerald-deep);
+  border: 1px solid rgba(5, 150, 105, 0.18);
+}
+
+.move-pad-head .pad-close {
+  min-width: 28px;
+  min-height: 28px;
+  border-radius: 9px;
+  background: rgba(14, 61, 51, 0.08);
+  color: var(--ink);
+}
+
+.dpad {
+  display: grid;
+  grid-template-columns: repeat(3, 52px);
+  grid-template-rows: repeat(3, 44px);
+  gap: 6px;
+  justify-content: center;
+  align-items: center;
+}
+
+.dpad-btn {
+  width: 52px;
+  height: 44px;
+  min-height: 44px;
+  padding: 0;
+  border-radius: 13px;
+  font-size: 15px;
+  color: white;
+  background: linear-gradient(180deg, #10b981 0%, #059669 100%);
+  border: 1px solid rgba(255, 255, 255, 0.35);
+  box-shadow: var(--shadow-emerald);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.dpad-center {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--emerald-deep);
+  opacity: 0.7;
+}
+
+.dock button.active {
+  background: linear-gradient(180deg, #f97316 0%, #ea580c 100%);
+  color: white;
+  border-color: rgba(255, 255, 255, 0.42);
+  box-shadow: 0 4px 14px rgba(249, 115, 22, 0.42);
+}
+
 /* Bottom Compact Glassmorphic Action Dock */
 .dock {
   display: inline-flex;

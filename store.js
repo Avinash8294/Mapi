@@ -1,4 +1,4 @@
-import { join } from "./joined";
+import { join, startDrag, moved, fixedMove, acceptable, assign } from "./joined";
 import { inside } from "./vectors";
 import { get, set, del, keys } from "idb-keyval";
 import { render, trace, snap } from "./map";
@@ -299,6 +299,24 @@ export function tap(q) {
       p.push(v);
       S.active = p.length - 1;
     });
+}
+export function nudgePoint(dx, dy, stepVal = S.step) {
+  let l = layer();
+  if (!l.visible || l.lock || S.active == null || !l.p[S.active]) return;
+  let d = S.d,
+    delta = d.scale ? (stepVal * unit()) / d.scale : stepVal / (S.view?.z || 1);
+  let cur = l.p[S.active],
+    target = [cur[0] + dx * delta, cur[1] + dy * delta];
+  if (!valid(target)) return msg("Edge of map reached");
+  let drag = startDrag(l, S.active);
+  let next = l.fixArea ? fixedMove(drag, target) : moved(drag, target);
+  if (!next)
+    return msg(
+      l.fixArea ? "No valid move for the fixed area" : "Cannot move point here",
+    );
+  if (l.closed && !acceptable(drag.original, next))
+    return msg("Move would cross a boundary");
+  change(() => assign(l, next));
 }
 export function closePlot() {
   let l = layer();

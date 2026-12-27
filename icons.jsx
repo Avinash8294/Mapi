@@ -149,6 +149,17 @@ export const Icon = {
       <path d="M8 11V8a4 4 0 0 1 8 0v3" />
     </svg>
   ),
+  move: (
+    <svg {...base}>
+      <path d="M12 2v20M2 12h20" />
+      <path d="M9 5l3-3 3 3M9 19l3 3 3-3M5 9l-3 3 3 3M19 9l3 3-3 3" />
+    </svg>
+  ),
+  close: (
+    <svg {...base} width={16} height={16} strokeWidth={2.2}>
+      <path d="M18 6L6 18M6 6l12 12" />
+    </svg>
+  ),
   check: (
     <svg {...base} strokeWidth={2.3}>
       <path d="M5 12.5l4.5 4.5L19 7.5" />
